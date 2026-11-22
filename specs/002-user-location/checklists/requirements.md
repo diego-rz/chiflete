@@ -31,7 +31,7 @@
 
 ## Notes
 
-- Iteración 2: Q1 (clima directo de la ciudad más cercana) y Q2 (sin límite de distancia,
-  mostrando la distancia en km) resueltas. Sin marcadores pendientes.
+- Iteración 3 (2026-11-22): enmiendas de FR-007 (1 000 habitantes o más) y FR-011 (hasta
+  300 km) tras verificar el proveedor en la planificación. Sin marcadores pendientes.
 - "Navegador/dispositivo" se menciona como actor que concede el permiso, no como tecnología.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

@@ -17,6 +17,11 @@
   no es la esperada, el usuario busca escribiendo.
 - Q: ¿Qué se muestra si no hay ninguna ciudad cerca de la ubicación detectada? → A: La ciudad más
   cercana sin importar la distancia, indicando a cuántos km está de la ubicación del usuario.
+  (Revisado el 2026-11-22 tras verificar el proveedor en la planificación: el alcance es de hasta
+  300 km; más allá se muestra que no se encontró ninguna ciudad, FR-011b.)
+- Q: ¿Qué cuenta como "ciudad" al identificarla por ubicación? → A: Una localidad de 1 000
+  habitantes o más, o una capital. Sin ese umbral, el proveedor devuelve barrios dentro de las
+  ciudades (en el centro de Buenos Aires, "San Nicolás" en lugar de "Buenos Aires").
 - Q: ¿Se puede detectar la ubicación directamente al abrir la aplicación? → A: No. La
   constitución no lo prohíbe, pero se pide solo al pulsar "Usar mi ubicación": un pedido de
   permiso sin contexto se rechaza más, queda bloqueado en el navegador (inutilizando también el
@@ -111,10 +116,12 @@ mostrado en cada caso.
 
 **Acceptance Scenarios**:
 
-1. **Given** la ubicación del usuario está a 120 km de la ciudad más cercana, **When** el sistema
+1. **Given** la ubicación del usuario está a 120 km de la ciudad más cercana (dentro del alcance
+   de 300 km), **When** el sistema
    identifica la ciudad, **Then** se muestra el clima de esa ciudad indicando que está a 120 km
    de la ubicación del usuario.
-2. **Given** el proveedor no devuelve ninguna ciudad para la ubicación detectada, **When** el
+2. **Given** no hay ninguna ciudad a menos de 300 km de la ubicación detectada (por ejemplo, en
+   mar abierto), o el proveedor no devuelve ninguna, **When** el
    sistema intenta identificar la ciudad, **Then** se muestra un mensaje indicando que no se
    encontró ninguna ciudad para su ubicación y que puede buscar escribiendo; no se muestra ningún
    dato de clima.
@@ -173,8 +180,10 @@ mostrado en cada caso.
 **Identificación de la ciudad y clima**
 
 - **FR-007**: A partir de la ubicación detectada, el sistema DEBE identificar la ciudad más
-  cercana a esa ubicación entre las que ofrece la búsqueda de ciudades de la funcionalidad 001,
-  identificada con su nombre, provincia (si existe) y país según las mismas reglas de nombre.
+  cercana a esa ubicación entre las de 1 000 habitantes o más (o capitales) que ofrece la
+  búsqueda de ciudades de la funcionalidad 001, identificada con su nombre, provincia (si existe)
+  y país según las mismas reglas de nombre. Barrios y localidades más pequeñas no se identifican,
+  aunque estén más cerca.
 - **FR-008**: Una vez identificada la ciudad, el sistema DEBE mostrar su clima actual con todas
   las reglas de la funcionalidad 001 (datos, unidades métricas, "-" para datos ausentes, hora de
   observación en la zona horaria del dispositivo, advertencia de desactualización y botón
@@ -184,12 +193,14 @@ mostrado en cada caso.
   ciudad por su nombre.
 - **FR-010**: "Actualizar" sobre un clima obtenido por ubicación DEBE refrescar la misma ciudad
   sin volver a detectar la ubicación.
-- **FR-011**: El sistema DEBE identificar siempre la ciudad más cercana, sin límite de distancia.
+- **FR-011**: El sistema DEBE identificar la ciudad más cercana siempre que esté a 300 km o menos
+  de la ubicación, sin ningún otro límite de distancia.
 - **FR-011a**: Junto al clima obtenido por ubicación, el sistema DEBE indicar la distancia en
   línea recta entre la ubicación del usuario y la ciudad mostrada, en km redondeados a la unidad;
   por debajo de 1 km se indica "a menos de 1 km". Al cambiar a una ciudad buscada escribiendo, la
   distancia deja de mostrarse.
-- **FR-011b**: Si el proveedor no devuelve ninguna ciudad para la ubicación, el sistema DEBE
+- **FR-011b**: Si no hay ninguna ciudad a 300 km o menos, o el proveedor no devuelve ninguna
+  ciudad para la ubicación, el sistema DEBE
   mostrar un mensaje que indique que no se encontró ninguna ciudad para su ubicación y que puede
   buscar escribiendo. NO DEBE mostrar datos de clima.
 
@@ -247,7 +258,8 @@ mostrado en cada caso.
   reducida a ~1 km). Existe solo durante la identificación de la ciudad; nunca se guarda ni se
   registra.
 - **Ciudad identificada**: la ciudad de la funcionalidad 001 (nombre, provincia, país y
-  coordenadas propias) más cercana a la ubicación del usuario, sin límite de distancia, junto con
+  coordenadas propias) de 1 000 habitantes o más (o capital) más cercana a la ubicación del
+  usuario, a 300 km como máximo, junto con
   su distancia en km a esa ubicación. A partir de ella el flujo es el mismo que tras seleccionar
   una ciudad en la búsqueda.
 
@@ -262,8 +274,8 @@ mostrado en cada caso.
 - **SC-003**: En el 100 % de los casos de permiso denegado, ubicación no disponible o tiempo
   agotado, el usuario ve un mensaje que le indica que puede buscar escribiendo, y la búsqueda
   escrita sigue funcionando sin recargar.
-- **SC-004**: Para una ubicación situada en el centro de una ciudad de la búsqueda, la ciudad
-  identificada es esa ciudad en el 100 % de los casos probados.
+- **SC-004**: Para una ubicación situada en el centro de una ciudad de 1 000 habitantes o más,
+  la ciudad identificada es esa ciudad en el 100 % de los casos probados.
 - **SC-005**: Ningún registro, métrica, respuesta de error ni almacenamiento del dispositivo
   contiene la ubicación del usuario (verificado con pruebas automatizadas).
 - **SC-006**: Al abrir la aplicación nunca se pide la ubicación: el 100 % de las solicitudes de
@@ -271,7 +283,8 @@ mostrado en cada caso.
 - **SC-007**: El recorrido completo (pulsar "Usar mi ubicación", conceder permiso y leer el clima)
   se puede realizar en una pantalla de 320 px sin scroll horizontal.
 - **SC-008**: El 100 % de los climas obtenidos por ubicación muestra la distancia en km a la
-  ciudad, incluidas las ciudades a más de 50 km.
+  ciudad, incluidas las ciudades a más de 50 km; el 100 % de las ubicaciones sin ninguna ciudad a
+  300 km o menos muestra el mensaje de que no se encontró ninguna ciudad.
 
 ## Assumptions
 
@@ -289,8 +302,8 @@ mostrado en cada caso.
 - **Tiempos**: 10 s para obtener la ubicación del dispositivo; 5 s para el proveedor, igual que en
   001.
 - **Proveedor**: la identificación de la ciudad a partir de coordenadas depende de un proveedor
-  externo de datos; su elección y la forma de identificar la ciudad más cercana corresponden a la
-  fase de planificación.
+  externo de datos (elegido en la planificación). El umbral de 1 000 habitantes y el alcance de
+  300 km vienen de lo que ese proveedor ofrece de forma gratuita.
 - **Reutilización**: la visualización del clima, sus reglas y sus errores son los de la
   funcionalidad 001, que esta funcionalidad no modifica salvo FR-027.
 
