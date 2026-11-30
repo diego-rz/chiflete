@@ -30,7 +30,8 @@ Resultado esperado: todo en verde, incluidas:
 | `weather-presentation.test.ts` | 16 + 2 presentaciones definidas y distintas; contraste ≥ 4,5:1 también atenuado y en ambos temas (SC-002, SC-003) |
 | `WeatherScene.test.tsx` | Nombre, día/noche, `aria-label` del icono, ilustración oculta, variante neutral y atenuada |
 | `no-literals.test.ts` | Ningún texto incrustado en los componentes nuevos (FR-026) |
-| `condition.spec.ts` (E2E) | Día, noche, sin condición, desactualizado, cambio de ciudad sin restos, movimiento reducido, tema oscuro, 320 px |
+| `condition.spec.ts` (E2E) | Día, noche, sin condición, desactualizado, cambio de ciudad sin restos, "Actualizar" con otra condición, nombres largos, animación y movimiento reducido, 320 px |
+| `assets.spec.ts` (E2E) | La fuente se sirve desde el propio dominio y ninguna petición sale a terceros (FR-028) |
 | `accessibility.spec.ts` (E2E) | Cero infracciones de axe A/AA en todos los estados y en ambos temas (SC-004) |
 | E2E de 001 y 002 | Siguen pasando sin cambios de comportamiento (SC-007) |
 
@@ -89,3 +90,7 @@ cd frontend && npm run build
 - Fuente: archivos en `.next/static/media/*.woff2` ≤ 64 KB en total.
 - JS de la página principal: no más de 20 KB gzip por encima de `master` (comparar la salida
   de `next build`).
+- Tiempo hasta ver el clima (SC-005): con `make up`, DevTools en *Network → Fast 4G* y la
+  caché desactivada, elegir 10 ciudades distintas y medir desde el clic en el resultado hasta
+  que la escena muestra la condición (panel *Performance* o cronómetro de *Network*). Ninguna
+  medición debe pasar de 3 s.

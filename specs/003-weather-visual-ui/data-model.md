@@ -150,6 +150,5 @@ Claves nuevas (todas en el catálogo, FR-026):
 | Día/noche | `daylight.day`, `daylight.night` | "De noche" |
 | Texto alternativo del icono | `conditionIcon.{categoría}.{day,night}` (16) | "Sol en un cielo despejado" |
 | Iconos de interfaz | `icon.search`, `icon.location`, `icon.warning`, `icon.error`, `icon.refresh` (solo si el icono va sin texto al lado) | — |
-| Etiquetas nuevas | `weather.observedAtShort` si cambia la redacción de la hora | "Observado a las" |
 
 Los textos existentes no cambian de clave; si cambia su redacción se modifica solo el valor.

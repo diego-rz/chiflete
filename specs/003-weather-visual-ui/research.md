@@ -103,6 +103,10 @@ categoría con variante de día y de noche, más la presentación neutra. Iconos
   escalar sin desbordar a 320 px. Presupuesto ≤ 3 KB de SVG por variante (≈ 17 variantes).
 - Licencia: código del proyecto (FR-027); al no haber recursos de terceros no hace falta
   registrar licencias de ilustraciones.
+- Caso límite "recursos visuales que no cargan": al ir en el propio JavaScript de la página,
+  iconos e ilustraciones no pueden fallar por separado; si la página carga, están. El único
+  recurso aparte es la fuente, que tiene respaldo `system-ui` (`display: "swap"`, R8): si no
+  carga, el texto se sigue viendo con la fuente del sistema.
 
 **Justificación**: FR-027 y FR-028 (sin recursos de terceros en el navegador), peso mínimo, sin
 peticiones extra (SC-005), animables con CSS (R5) y coloreables con las variables de la
@@ -329,10 +333,12 @@ va después, grande pero subordinada. Los fondos no son decoración: cada color 
 │ Humedad     54 %             │         │ (2 columnas de pares)                      │
 │ …                            │         │                                            │
 │ Observado 21:15  [↻ Actualizar]│        │ Observado 21:15             [↻ Actualizar] │
-│ Datos: Open-Meteo · GeoNames │         │                                            │
+├──────────────────────────────┤         ├───────────────────────────────────────────┤
+│ Datos: Open-Meteo, GeoNames  │ tema    │ Datos: Open-Meteo, GeoNames                │
 └──────────────────────────────┘         └───────────────────────────────────────────┘
 ```
 
+- La atribución va en el pie, fuera de la escena y sobre el fondo del tema (FR-019).
 - Alineación a la izquierda en todo el texto (legibilidad de nombres largos).
 - Paleta de tema (superficies y acento) derivada del cielo neutral: tinta `#0f2433`, bruma
   `#e6ecf0`, noche `#121c26`, celeste de acento `#1f6fb2` (tema claro) / `#7ab8ec` (tema
