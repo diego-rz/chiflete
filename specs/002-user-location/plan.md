@@ -43,8 +43,9 @@ research R8.
   (FR-018).
 - La ubicación no aparece en URLs propias, logs, métricas, respuestas de error ni almacenamiento
   del navegador (FR-019, FR-020).
-- Dos llamadas a proveedores en serie con 1 s de conexión + 1,5 s de lectura cada una: ≤ 5 s,
-  el límite del frontend (FR-014, research R5).
+- Dos llamadas a proveedores en serie con 1,5 s de conexión y 2 s de tope por llamada (en el
+  cliente del JDK, la lectura cuenta toda la petición): ≤ 4 s, por debajo del límite de 5 s del
+  frontend (FR-014, research R5).
 - Alcance de GeoNames: localidades de 1 000 habitantes o más (`cities1000`) hasta 300 km
   (máximo del servicio gratuito, research R2).
 - Cupo de GeoNames: 1 000 peticiones por hora y 10 000 por día para toda la aplicación.
@@ -79,7 +80,7 @@ máximo lo fija el cupo gratuito de GeoNames.
 | Credencial `GEONAMES_USERNAME` | GeoNames la exige en cada petición | La cuenta `demo` está prohibida en aplicaciones; se suministra por entorno (research R4) |
 | Puerto `NearbyPlaceFinder` + adaptador `adapter.out.geonames` | Mantener dominio y aplicación libres de GeoNames (`HexagonalArchitectureTest`) | Llamar a GeoNames desde el caso de uso rompe la regla de dependencias de 001 |
 | `CityCatalog.findById` (Open-Meteo `/v1/get`) | Mostrar la ciudad con el mismo nombre, provincia y país que la búsqueda (FR-007) | Los nombres de GeoNames no siguen las reglas de nombre de 001 (español si existe, `admin1` de Open-Meteo) |
-| Clientes HTTP con tiempos propios (1 s + 1,5 s) | Dos llamadas en serie dentro de 5 s (FR-014) | Con los tiempos de 001 el peor caso son 8 s (research R5) |
+| Clientes HTTP con tiempos propios (1,5 s de conexión, 2 s de tope) | Dos llamadas en serie dentro de 5 s (FR-014) | Con los tiempos de 001 el peor caso son 6 s (research R5) |
 
 ## Decisiones abiertas
 
@@ -137,7 +138,7 @@ backend/
     │   │   └── GeoNamesNearbyPlaceFinder.java  ➕ findNearbyPlaceNameJSON; interpreta `status`
     │   ├── adapter/out/openmeteo/
     │   │   └── OpenMeteoCityCatalog.java     ✏️ + findById (/v1/get?id={id}); 400 "not found" → vacío
-    │   └── config/                           ✏️ GeoNamesConfig; clientes con 1 s + 1,5 s
+    │   └── config/                           ✏️ GeoNamesConfig; clientes con 1,5 s de conexión y 2 s de tope
     ├── main/resources/application.yaml       ✏️ chiflete.geonames.{url,username}
     └── test/
         ├── java/ar/chiflete/weather/

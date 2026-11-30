@@ -122,23 +122,33 @@ prueba).
 
 ## R5. Tiempos de espera con dos llamadas
 
-- **Decision**: las dos llamadas de este endpoint usan clientes propios con 1 s de conexión y
-  1,5 s de lectura cada uno: como mucho 5 s en total, el mismo límite del frontend (FR-014). La
-  búsqueda y el clima de 001 conservan 1 s + 3 s. Se aplican por cliente al construir cada
-  `RestClient` (no con la configuración global `spring.http.clients.*`).
-- **Rationale** (medido el 2026-11-22 desde la máquina de desarrollo, en Argentina, sin conexión
-  reutilizada):
-  - GeoNames: TCP 0,26 s, TLS completo 0,52 s, total 0,77–1,0 s.
-  - Open-Meteo `/v1/get`: TCP 0,28 s, TLS completo 0,80 s, total 1,07 s.
-  - El TLS de Open-Meteo termina a los 0,8 s, así que 0,5 s de conexión (primera versión de este
-    plan) fallaría si el tiempo de conexión del cliente incluye el TLS. Con 1 s + 1,5 s hay
-    margen en ambos, y con conexiones reutilizadas el coste baja a la respuesta del servidor
-    (~0,25 s). Si el peor caso llega a los 5 s, el frontend corta y muestra "Error interno", el
-    mismo resultado que con un tiempo agotado en el backend.
-  - Con 1 s + 3 s por llamada el peor caso serían 8 s y el backend registraría resultados que el
-    usuario no vio.
-- **Pendiente de verificar**: si el tiempo de conexión del cliente HTTP incluye el TLS, latencia
-  desde el despliegue real y la API de Spring Boot 4.1 para fijar tiempos de espera por cliente.
+- **Decision**: las dos llamadas de este endpoint usan clientes propios con **1,5 s de conexión y
+  2 s de lectura** cada uno. Con el cliente HTTP del JDK, la "lectura" es el tope de toda la
+  petición (conexión y TLS incluidos), así que cada llamada dura como mucho 2 s y las dos, 4 s,
+  por debajo del límite de 5 s del frontend (FR-014). La búsqueda y el clima de 001 conservan
+  1 s + 3 s. Se aplican por cliente al construir cada `RestClient` (no con la configuración
+  global `spring.http.clients.*`).
+- **Rationale** (medido el 2026-11-22 desde la máquina de desarrollo, en Argentina):
+  - Sin conexión reutilizada: GeoNames, TCP 0,26 s y TLS completo 0,52 s, total 0,77–1,0 s;
+    Open-Meteo `/v1/get`, TCP 0,28 s y TLS completo 0,80 s, total 1,07 s. Con la conexión
+    reutilizada, `/v1/get` responde en 0,26 s.
+  - **El tiempo de conexión del cliente del JDK incluye el TLS** (verificado en T031): contra
+    Open-Meteo, 600 ms de conexión agota el tiempo aunque el TCP ya terminó, y 2 s responde.
+  - **El tiempo de lectura es el tope de toda la petición** (verificado en T066, recorriendo la
+    quickstart con los proveedores reales): Spring lo aplica como `HttpRequest.timeout()`, que en
+    el JDK incluye la conexión. Con 1 s, `/v1/get` en una conexión nueva agota el tiempo a los
+    1,009 s (TLS 0,8 s + respuesta ~0,27 s) y el endpoint devolvía `504` aunque ambos proveedores
+    funcionaban; con 2 s responde en 1,08 s. Las pruebas con proveedores simulados no podían
+    detectarlo.
+  - Historial: 0,5 s + 1,5 s (plan) fallaría siempre por el TLS; 1 s + 1,5 s y luego 1,5 s + 1 s
+    (primeras versiones de la implementación) fallaban en la primera conexión por las dos
+    razones anteriores.
+  - Con los tiempos de 001 (1 s + 3 s) el peor caso serían 6 s, por encima del límite del
+    frontend.
+- **Verificado en la implementación**: los tiempos por cliente se fijan con
+  `ClientHttpRequestFactoryBuilder.detect().build(HttpClientSettings.defaults().withTimeouts(…))`
+  sobre un clon del `RestClient.Builder` autoconfigurado, que conserva las métricas. Queda
+  pendiente medir la latencia desde el despliegue real.
 - **Alternatives considered**: un presupuesto total compartido que reparte el tiempo restante
   (más lógica de la que el caso justifica); llamar a ambas en paralelo (imposible: la segunda
   necesita el id de la primera).
@@ -175,7 +185,7 @@ prueba).
 ## R8. Detección en el navegador
 
 - **Decision**: `navigator.geolocation.getCurrentPosition` con
-  `{ enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }`, llamada solo desde el
+  `{ enableHighAccuracy: false, timeout: 10000, maximumAge: 0 }`, llamada solo desde el
   manejador del clic de "Usar mi ubicación" (FR-002).
   - **Disponibilidad (FR-003)**: `window.isSecureContext && "geolocation" in navigator`,
     evaluada en el cliente tras hidratar (`useSyncExternalStore` con instantánea de servidor
@@ -188,6 +198,11 @@ prueba).
   - **Descartar si el usuario actúa (FR-006)**: cada detección lleva un número de generación y su
     resultado se ignora si mientras tanto el usuario escribió o eligió una ciudad.
   - **Sin Permissions API**: no se consulta el permiso al abrir (Clarifications 2026-11-22).
+  - **`maximumAge: 0`**: cada pulsación detecta la ubicación de nuevo (Edge Cases, "Usuario en
+    movimiento"). Revisado el 2026-11-22 en la implementación: con `maximumAge: 60000` (primera
+    versión) el navegador devolvía durante un minuto la posición anterior, de modo que un usuario
+    que se había movido, o que reintentaba tras un error, veía la misma ubicación (lo detectó la
+    E2E de reintento de US3).
 - **Contexto seguro**: solo HTTPS o `localhost`. En local funciona; un despliegue público
   necesita HTTPS (README del frontend). En HTTP plano el botón no se muestra.
 - **Alternatives considered**: `watchPosition` (seguimiento continuo, fuera de alcance);
