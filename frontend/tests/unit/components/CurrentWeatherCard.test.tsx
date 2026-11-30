@@ -86,4 +86,24 @@ describe("CurrentWeatherCard", () => {
     fireEvent.click(screen.getByRole("button", { name: t("weather.refresh") }));
     expect(onRefresh).toHaveBeenCalledOnce();
   });
+
+  it("con distance muestra a cuántos km está la ciudad (002, FR-011a)", () => {
+    render(
+      <CurrentWeatherCard city={cordoba} status="loaded" weather={weather} distance={1.7} onRefresh={() => undefined} />,
+    );
+
+    expect(screen.getByText("A 2 km de tu ubicación")).toBeTruthy();
+  });
+
+  it("también la muestra mientras carga el clima", () => {
+    render(<CurrentWeatherCard city={cordoba} status="loading" distance={0.4} onRefresh={() => undefined} />);
+
+    expect(screen.getByText("A menos de 1 km de tu ubicación")).toBeTruthy();
+  });
+
+  it("sin distance no la muestra", () => {
+    render(<CurrentWeatherCard city={cordoba} status="loaded" weather={weather} onRefresh={() => undefined} />);
+
+    expect(screen.queryByText(/de tu ubicación/)).toBeNull();
+  });
 });

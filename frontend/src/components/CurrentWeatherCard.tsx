@@ -5,7 +5,7 @@ import { ErrorMessage } from "@/components/ErrorMessage";
 import { StaleWarning } from "@/components/StaleWarning";
 import { type MessageKey, t } from "@/i18n/t";
 import type { components } from "@/lib/api-types";
-import { formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
+import { formatDistance, formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
 
 type City = components["schemas"]["City"];
 type CurrentWeather = components["schemas"]["CurrentWeather"];
@@ -14,6 +14,8 @@ interface Props {
   city: City;
   status: "loading" | "loaded" | "error";
   weather?: CurrentWeather;
+  /** Km hasta la ubicación del usuario, solo si la ciudad se identificó por ubicación (002, FR-011a). */
+  distance?: number;
   onRefresh: () => void;
 }
 
@@ -42,7 +44,7 @@ function rows(weather: CurrentWeather): { label: MessageKey; value: string }[] {
  * zona horaria del dispositivo (FR-017). Si falla el proveedor, "Error interno" sustituye a los
  * datos y "Actualizar" permite reintentar (FR-022, FR-024).
  */
-export function CurrentWeatherCard({ city, status, weather, onRefresh }: Props) {
+export function CurrentWeatherCard({ city, status, weather, distance, onRefresh }: Props) {
   const region = cityRegion(city);
   return (
     <section aria-labelledby="weather-city" className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
@@ -50,6 +52,9 @@ export function CurrentWeatherCard({ city, status, weather, onRefresh }: Props) 
         {city.name}
       </h2>
       {region !== "" && <p className="text-sm break-words text-neutral-600 dark:text-neutral-400">{region}</p>}
+      {distance !== undefined && (
+        <p className="text-sm text-neutral-600 dark:text-neutral-400">{formatDistance(distance)}</p>
+      )}
 
       {status === "loading" && (
         <p role="status" className="mt-4 text-neutral-600 dark:text-neutral-400">

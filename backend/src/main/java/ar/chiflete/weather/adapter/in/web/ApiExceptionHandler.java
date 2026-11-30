@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -26,9 +27,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
             ServletRequestBindingException.class,
             TypeMismatchException.class,
+            // Cuerpo JSON ilegible: su mensaje puede contener la ubicación del usuario, por eso se
+            // responde sin registrarlo (002, research R11).
+            HttpMessageNotReadableException.class,
             IllegalArgumentException.class})
     ResponseEntity<Error> invalidRequest(Exception ex) {
         return error(HttpStatus.BAD_REQUEST, CodeEnum.INVALID_REQUEST);
+    }
+
+    @ExceptionHandler(NoCityFoundException.class)
+    ResponseEntity<Error> noCityFound(NoCityFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, CodeEnum.NO_CITY_FOUND);
     }
 
     @ExceptionHandler(ProviderUnavailableException.class)

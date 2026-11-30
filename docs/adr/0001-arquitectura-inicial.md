@@ -5,6 +5,8 @@
 - **Funcionalidad**: [001 Clima actual por ciudad](../../specs/001-city-current-weather/spec.md)
 - **Fuentes**: [plan.md](../../specs/001-city-current-weather/plan.md) y
   [research.md](../../specs/001-city-current-weather/research.md) (R1–R12)
+- **Ampliado por**: [ADR 0002](./0002-geocodificacion-inversa-geonames.md) (geocodificación
+  inversa con GeoNames para la funcionalidad 002; excepción a "una sola llamada al proveedor")
 
 ## Contexto
 

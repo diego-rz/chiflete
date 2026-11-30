@@ -2,8 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Chiflete es una aplicación web pública y mobile-first que busca ciudades y muestra su clima
-actual usando Open-Meteo. Todo el proyecto (código, comentarios, docs, commits) está en español.
+Chiflete es una aplicación web pública y mobile-first que busca ciudades (o usa la ubicación del
+usuario) y muestra su clima actual usando Open-Meteo y, para la geocodificación inversa, GeoNames. Todo el proyecto (código, comentarios, docs, commits) está en español.
 
 ## Reglas del proyecto
 
@@ -16,8 +16,10 @@ Léela antes de cambios no triviales. Lo que más condiciona el trabajo diario:
   magnitud indica su unidad (sistema métrico).
 - **Test-first**: la prueba se escribe antes y se comprueba que falla. Cada endpoint tiene pruebas
   de contrato. Las pruebas no usan la red.
-- **Privacidad**: nada de secretos, IPs ni texto buscado en logs, métricas ni respuestas de error.
-  Hay pruebas que lo verifican (`SearchPrivacyTest`, `MetricsTest`).
+- **Privacidad**: nada de secretos, IPs, texto buscado ni ubicación del usuario en logs, métricas
+  ni respuestas de error. Hay pruebas que lo verifican (`SearchPrivacyTest`,
+  `LocationPrivacyTest`, `MetricsTest`). La única credencial, `GEONAMES_USERNAME`, va en el `.env`
+  de la raíz (ignorado por git) y nunca se escribe en archivos versionados ni en fixtures.
 - **Sin texto incrustado**: todo texto visible sale de `frontend/src/i18n/messages/es.json` vía
   `t(key)`; `tests/unit/i18n/no-literals.test.ts` falla si un componente tiene literales.
 - **Mobile-first**: usable a 320 px, sin scroll horizontal, objetivos táctiles ≥ 44 × 44 px
@@ -86,26 +88,38 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `HexagonalArchitectureTest`: `domain` y `application` no dependen de Spring ni de Jackson;
   `adapter.in.web` implementa las interfaces que `openapi-generator-maven-plugin` genera en
   `target/generated-sources` (paquetes `adapter.in.web.{api,model}`, no se editan);
-  `adapter.out.openmeteo` implementa los puertos `CityCatalog` y `WeatherProvider`.
+  `adapter.out.openmeteo` implementa los puertos `CityCatalog` y `WeatherProvider`;
+  `adapter.out.geonames` implementa `NearbyPlaceFinder`. `adapter.out.ProviderCalls` traduce los
+  fallos de cualquier proveedor a las excepciones de puerto.
 - **Sin persistencia ni caché.** Cada petición al backend hace una sola llamada al proveedor
-  (1 s de conexión + 3 s de lectura), por debajo del límite de 5 s del frontend.
+  (1 s de conexión + 3 s de lectura), por debajo del límite de 5 s del frontend. La excepción es
+  `POST /api/v1/nearest-city` (ver `docs/adr/0002-geocodificacion-inversa-geonames.md`): GeoNames
+  y luego Open-Meteo `/v1/get`, con clientes propios de 1,5 s de conexión y 2 s de lectura cada
+  uno. Ojo: en el cliente del JDK la conexión incluye el TLS y la lectura es el tope de TODA la
+  petición, conexión incluida (2 s por llamada, 4 s en total). La ubicación viaja en el cuerpo, redondeada a 2
+  decimales en el navegador y otra vez en el dominio (`UserLocation`).
 - **Errores**: las excepciones de puerto (`ProviderUnavailableException`,
   `ProviderTimeoutException`) no llevan mensaje ni causa a propósito, para que la URL (que contiene
-  el texto buscado) no se filtre. `ApiExceptionHandler` responde solo `{"code": ...}`.
+  el texto buscado, la ubicación o la credencial) no se filtre; `ProviderUnavailableException`
+  solo puede llevar el código numérico de error de GeoNames (`providerStatus`). GeoNames informa
+  errores con un objeto `status` y a veces con HTTP 200, por eso su adaptador usa `exchange(...)`.
+  `ApiExceptionHandler` responde solo `{"code": ...}`.
 - **Observabilidad**: `OperationLog` (capa de aplicación) escribe una línea ECS por petición con
-  `operation`, `outcome`, `durationMs` y `offset` o coordenadas. Actuator expone solo `health` y
+  `operation`, `outcome`, `durationMs` y `offset` o coordenadas de la ciudad (`NEAREST_CITY` no
+  añade nada de la ubicación). Actuator expone solo `health` y
   `metrics`.
 - **Datos ausentes**: el backend los omite (Jackson `non_null`, nunca `null`); el frontend los
   muestra como "-". Observaciones de más de 2 h se marcan como desactualizadas.
 
 ## Pruebas
 
-- Backend: Open-Meteo se simula con `MockRestServiceServer` y respuestas reales capturadas en
-  `backend/src/test/resources/openmeteo/`. Las pruebas de contrato (`*ContractTest`) validan las
+- Backend: Open-Meteo y GeoNames se simulan con `MockRestServiceServer` y respuestas reales
+  capturadas en `backend/src/test/resources/{openmeteo,geonames}/`. Las pruebas de contrato (`*ContractTest`) validan las
   respuestas contra `contract/openapi.yaml` con `openapi-request-validator-mockmvc`.
 - Frontend E2E: Playwright a 320 × 640 contra el build standalone (`node .next/standalone/server.js`,
   no `next start`) y un backend simulado (`tests/e2e/mock-backend.mts`, puerto 4010). Sus
-  respuestas usan `satisfies` con los tipos del contrato, así que `tsc` falla si se desvían.
+  respuestas usan `satisfies` con los tipos del contrato, así que `tsc` falla si se desvían. La
+  geolocalización se simula con `context.setGeolocation` o sustituyendo `navigator.geolocation`.
 
 ## Avisos
 

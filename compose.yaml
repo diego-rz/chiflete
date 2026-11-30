@@ -8,6 +8,9 @@ services:
     environment:
       OPEN_METEO_GEOCODING_URL: ${OPEN_METEO_GEOCODING_URL:-https://geocoding-api.open-meteo.com}
       OPEN_METEO_FORECAST_URL: ${OPEN_METEO_FORECAST_URL:-https://api.open-meteo.com}
+      # Credencial de GeoNames (002, ADR 0002): se lee del .env de la raíz, ignorado por git.
+      GEONAMES_URL: ${GEONAMES_URL:-https://secure.geonames.org}
+      GEONAMES_USERNAME: ${GEONAMES_USERNAME:-}
     # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp.
     healthcheck:
       test:

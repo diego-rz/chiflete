@@ -10,3 +10,10 @@ Respuestas reales capturadas el 2026-11-09 (research R1 y R3):
 | `forecast-cordoba.json` | `GET api.open-meteo.com/v1/forecast?latitude=-31.4135&longitude=-64.18105&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,visibility&timeformat=unixtime&timezone=GMT` |
 | `forecast-partial.json` | `forecast-cordoba.json` sin `visibility` ni `wind_direction_10m` (derivado: el proveedor real siempre los informó) |
 | `error-400.json` | Cuerpo real de `400` de `GET .../v1/forecast?latitude=999&longitude=0&current=temperature_2m` |
+
+Añadidas el 2026-11-22 para la funcionalidad 002 (research R1):
+
+| Archivo | Petición |
+|---------|----------|
+| `get-cordoba.json` | `GET geocoding-api.open-meteo.com/v1/get?id=3860259&language=es&format=json` |
+| `get-not-found.json` | `GET .../v1/get?id=999999999&language=es&format=json` (responde `400`) |

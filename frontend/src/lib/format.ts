@@ -1,4 +1,4 @@
-import type { MessageKey } from "@/i18n/t";
+import { type MessageKey, t } from "@/i18n/t";
 
 const CARDINAL_POINTS = [
   "cardinal.N",
@@ -46,4 +46,13 @@ const numberFormat = new Intl.NumberFormat("es", { maximumFractionDigits: 1, use
 /** Número en formato español con un decimal como máximo. */
 export function formatNumber(value: number): string {
   return numberFormat.format(value);
+}
+
+/**
+ * Distancia a la ciudad identificada por ubicación (002, FR-011a): km enteros, o "menos de 1 km".
+ * La ubicación tiene ~1 km de precisión, por eso no se muestran decimales.
+ */
+export function formatDistance(distance: number): string {
+  if (distance < 1) return t("location.distanceUnderOne");
+  return `${t("location.distancePrefix")} ${formatNumber(Math.round(distance))} ${t("unit.kilometers")} ${t("location.distanceSuffix")}`;
 }

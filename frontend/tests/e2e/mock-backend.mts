@@ -5,12 +5,15 @@
  *
  * Se ejecuta con Node 24 sin compilar: `node tests/e2e/mock-backend.mts <puerto>`.
  */
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { components } from "../../src/lib/api-types";
 
 type City = components["schemas"]["City"];
 type CitySearchPage = components["schemas"]["CitySearchPage"];
 type CurrentWeather = components["schemas"]["CurrentWeather"];
+type NearestCity = components["schemas"]["NearestCity"];
+type UserLocation = components["schemas"]["UserLocation"];
+type ErrorBody = components["schemas"]["Error"];
 
 const cities = [
   { id: 3860259, name: "Córdoba", province: "Provincia de Córdoba", country: "Argentina", latitude: -31.4135, longitude: -64.18105 },
@@ -123,6 +126,55 @@ function search(query: string, offset: number, limit: number): CitySearchPage {
   return { items: matches.slice(offset, offset + limit), hasMore: matches.length > offset + limit };
 }
 
+function cityById(id: number): City {
+  const city = cities.find((c) => c.id === id);
+  if (city === undefined) throw new Error(`ciudad ${id} ausente en el backend simulado`);
+  return city;
+}
+
+/**
+ * Respuestas de `POST /api/v1/nearest-city` según la ubicación exacta (ya redondeada por el
+ * navegador). Cualquier otra ubicación no tiene ciudad (`404 NO_CITY_FOUND`).
+ */
+const nearestByLocation: { location: UserLocation; status: number; body: NearestCity | ErrorBody; delayMs?: number }[] = [
+  // Córdoba: el navegador en (-31.4167, -64.1833) envía (-31.42, -64.18).
+  { location: { latitude: -31.42, longitude: -64.18 }, status: 200, body: { city: cityById(3860259), distance: 1.7 } },
+  // La misma respuesta con demora, para descartar la detección si el usuario escribe (FR-006).
+  {
+    location: { latitude: -31.43, longitude: -64.19 },
+    status: 200,
+    body: { city: cityById(3860259), distance: 1.7 },
+    delayMs: 1500,
+  },
+  // Ciudad lejana (US3, escenario 1).
+  { location: { latitude: -32.95, longitude: -61.85 }, status: 200, body: { city: cityById(3838583), distance: 120.3 } },
+  // Mar abierto: ninguna ciudad a 300 km o menos (FR-011b).
+  { location: { latitude: -45, longitude: -50 }, status: 404, body: { code: "NO_CITY_FOUND" } },
+  // Proveedor caído (FR-014).
+  { location: { latitude: 0, longitude: 0 }, status: 502, body: providerDown },
+];
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  let text = "";
+  for await (const chunk of req) text += String(chunk);
+  return JSON.parse(text) as unknown;
+}
+
+async function nearestCity(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  let location: UserLocation;
+  try {
+    location = (await readJson(req)) as UserLocation;
+  } catch {
+    return json(res, 400, { code: "INVALID_REQUEST" } satisfies ErrorBody);
+  }
+  const match = nearestByLocation.find(
+    (entry) => entry.location.latitude === location.latitude && entry.location.longitude === location.longitude,
+  );
+  if (match === undefined) return json(res, 404, { code: "NO_CITY_FOUND" } satisfies ErrorBody);
+  if (match.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, match.delayMs));
+  return json(res, match.status, match.body);
+}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -142,6 +194,10 @@ createServer((req, res) => {
     }
     const page = search(params.get("query") ?? "", Number(params.get("offset") ?? 0), Number(params.get("limit") ?? 5));
     return json(res, 200, page);
+  }
+  if (url.pathname === "/api/v1/nearest-city" && req.method === "POST") {
+    void nearestCity(req, res);
+    return;
   }
   if (url.pathname === "/api/v1/current-weather") {
     const latitude = Number(params.get("latitude"));

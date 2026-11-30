@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.CityCatalog;
@@ -54,6 +55,9 @@ class CitiesContractTest {
 
     @MockitoBean
     GetCurrentWeather getCurrentWeather;
+
+    @MockitoBean
+    FindNearestCity findNearestCity;
 
     private static List<City> cities(int n) {
         return LongStream.rangeClosed(1, n)

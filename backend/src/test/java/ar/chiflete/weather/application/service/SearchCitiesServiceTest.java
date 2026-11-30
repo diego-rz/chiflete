@@ -120,5 +120,10 @@ class SearchCitiesServiceTest {
             }
             return results.subList(0, Math.min(count, results.size()));
         }
+
+        @Override
+        public java.util.Optional<City> findById(long id) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

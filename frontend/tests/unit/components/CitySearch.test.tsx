@@ -241,4 +241,15 @@ describe("CitySearch", () => {
       expect(shownNames()).toHaveLength(5);
     });
   });
+
+  it("avisa de cada cambio del texto, también por debajo de 3 caracteres (002, FR-006)", () => {
+    const onTextChange = vi.fn();
+    render(<CitySearch onSelect={() => undefined} onTextChange={onTextChange} />);
+
+    type("r");
+    type("ro");
+    type("ros");
+
+    expect(onTextChange.mock.calls.map(([text]) => text)).toEqual(["r", "ro", "ros"]);
+  });
 });
