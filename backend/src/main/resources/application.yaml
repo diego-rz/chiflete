@@ -41,3 +41,9 @@ chiflete:
   open-meteo:
     geocoding-url: ${OPEN_METEO_GEOCODING_URL:https://geocoding-api.open-meteo.com}
     forecast-url: ${OPEN_METEO_FORECAST_URL:https://api.open-meteo.com}
+  geonames:
+    # Geocodificación inversa de la funcionalidad 002 (ADR 0002). El usuario es una credencial:
+    # solo por entorno, nunca en el repositorio ni en logs (Principio IV). Vacío → el endpoint
+    # nearest-city responde 502 y el resto de la aplicación funciona.
+    url: ${GEONAMES_URL:https://secure.geonames.org}
+    username: ${GEONAMES_USERNAME:}

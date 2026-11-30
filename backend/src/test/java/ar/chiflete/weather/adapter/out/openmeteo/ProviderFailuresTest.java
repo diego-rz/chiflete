@@ -56,7 +56,7 @@ class ProviderFailuresTest {
     @ParameterizedTest(name = "búsqueda: {0}")
     @MethodSource("failures")
     void cityCatalogTranslatesFailures(String name, ResponseCreator response, Class<? extends Throwable> expected) {
-        assertTranslated(response, expected, client -> new OpenMeteoCityCatalog(client).search("cordoba", 6));
+        assertTranslated(response, expected, client -> new OpenMeteoCityCatalog(client, client).search("cordoba", 6));
     }
 
     @ParameterizedTest(name = "clima: {0}")

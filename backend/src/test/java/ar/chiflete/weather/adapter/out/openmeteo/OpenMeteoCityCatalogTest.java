@@ -1,8 +1,11 @@
 package ar.chiflete.weather.adapter.out.openmeteo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
@@ -14,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.City;
 
 class OpenMeteoCityCatalogTest {
@@ -27,7 +31,8 @@ class OpenMeteoCityCatalogTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
         server = MockRestServiceServer.bindTo(builder).build();
-        catalog = new OpenMeteoCityCatalog(builder.build());
+        // Búsqueda y consulta por id usan clientes distintos (tiempos propios, 002 research R5).
+        catalog = new OpenMeteoCityCatalog(builder.build(), builder.build());
     }
 
     @Test
@@ -86,5 +91,44 @@ class OpenMeteoCityCatalogTest {
 
         assertThat(city.province()).isNull();
         assertThat(city.country()).isEqualTo("Mónaco");
+    }
+
+    @Test
+    void findsACityByIdWithTheSameNamesAsTheSearch() {
+        server.expect(requestTo(BASE + "/v1/get?id=3860259&language=es&format=json"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(Fixtures.read("get-cordoba.json"), MediaType.APPLICATION_JSON));
+
+        assertThat(catalog.findById(3860259)).contains(
+                new City(3860259, "Córdoba", "Provincia de Córdoba", "Argentina", -31.40648, -64.18853));
+        server.verify();
+    }
+
+    @Test
+    void unknownIdMeansNoCity() {
+        server.expect(requestTo(BASE + "/v1/get?id=999999999&language=es&format=json"))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                        .body(Fixtures.read("get-not-found.json")));
+
+        assertThat(catalog.findById(999999999)).isEmpty();
+    }
+
+    @Test
+    void otherBadRequestIsAProviderFailure() {
+        server.expect(requestTo(BASE + "/v1/get?id=1&language=es&format=json"))
+                .andRespond(withBadRequest().contentType(MediaType.APPLICATION_JSON)
+                        .body(Fixtures.read("error-400.json")));
+
+        assertThatThrownBy(() -> catalog.findById(1)).isInstanceOf(ProviderUnavailableException.class);
+    }
+
+    @Test
+    void serverErrorOrUnreadableBodyIsAProviderFailure() {
+        server.expect(requestTo(BASE + "/v1/get?id=1&language=es&format=json")).andRespond(withServerError());
+        server.expect(requestTo(BASE + "/v1/get?id=2&language=es&format=json"))
+                .andRespond(withSuccess("<html>", MediaType.TEXT_HTML));
+
+        assertThatThrownBy(() -> catalog.findById(1)).isInstanceOf(ProviderUnavailableException.class);
+        assertThatThrownBy(() -> catalog.findById(2)).isInstanceOf(ProviderUnavailableException.class);
     }
 }

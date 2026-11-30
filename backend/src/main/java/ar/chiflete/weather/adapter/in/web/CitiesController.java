@@ -11,6 +11,9 @@ import ar.chiflete.weather.adapter.in.web.model.City;
 import ar.chiflete.weather.adapter.in.web.model.CitySearchPage;
 import ar.chiflete.weather.adapter.in.web.model.CurrentWeather;
 import ar.chiflete.weather.adapter.in.web.model.MeasurementSystem;
+import ar.chiflete.weather.adapter.in.web.model.NearestCity;
+import ar.chiflete.weather.adapter.in.web.model.UserLocation;
+import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.domain.SearchPage;
@@ -25,10 +28,13 @@ public class CitiesController implements CitiesApi, WeatherApi {
 
     private final SearchCities searchCities;
     private final GetCurrentWeather getCurrentWeather;
+    private final FindNearestCity findNearestCity;
 
-    public CitiesController(SearchCities searchCities, GetCurrentWeather getCurrentWeather) {
+    public CitiesController(SearchCities searchCities, GetCurrentWeather getCurrentWeather,
+            FindNearestCity findNearestCity) {
         this.searchCities = searchCities;
         this.getCurrentWeather = getCurrentWeather;
+        this.findNearestCity = findNearestCity;
     }
 
     @Override
@@ -53,6 +59,21 @@ public class CitiesController implements CitiesApi, WeatherApi {
         body.setPressure(weather.pressure().orElse(null));
         body.setVisibility(weather.visibility().orElse(null));
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Ciudad más cercana a la ubicación del usuario (002). La ubicación llega en el cuerpo, no en la
+     * URL, y no se registra (FR-020).
+     */
+    @Override
+    public ResponseEntity<NearestCity> findNearestCity(UserLocation userLocation) {
+        if (userLocation == null || userLocation.getLatitude() == null || userLocation.getLongitude() == null) {
+            throw new IllegalArgumentException("location required");
+        }
+        ar.chiflete.weather.domain.NearestCity nearest = findNearestCity
+                .find(userLocation.getLatitude(), userLocation.getLongitude())
+                .orElseThrow(NoCityFoundException::new);
+        return ResponseEntity.ok(new NearestCity(toModel(nearest.city()), nearest.distance()));
     }
 
     private static City toModel(ar.chiflete.weather.domain.City city) {

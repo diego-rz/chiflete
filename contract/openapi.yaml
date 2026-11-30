@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chiflete API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Contrato entre el frontend (servidor Next.js) y el backend de Chiflete.
     Fuente de verdad del contrato front-back (Principio I de la constitución).
@@ -71,6 +71,52 @@ paths:
                     hasMore: false
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '502':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '504':
+          $ref: '#/components/responses/ProviderTimeout'
+  /api/v1/nearest-city:
+    post:
+      tags: [cities]
+      operationId: findNearestCity
+      summary: Ciudad más cercana a la ubicación del usuario
+      description: |
+        Devuelve la ciudad más cercana a la ubicación recibida, con el mismo registro que devuelve
+        la búsqueda, y la distancia entre ambas. Solo considera localidades de 1 000 habitantes o
+        más (o capitales) a hasta 300 km; si no hay ninguna, responde 404 NO_CITY_FOUND.
+
+        La ubicación va en el cuerpo, no en la URL, para que no quede en logs de acceso. El
+        cliente la envía con precisión reducida a 2 decimales (~1 km) y el servidor la vuelve a
+        redondear antes de consultar al proveedor de localidades. Nunca se registra, se mide ni se
+        guarda.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLocation'
+            example: { latitude: -31.41, longitude: -64.18 }
+      responses:
+        '200':
+          description: Ciudad identificada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearestCity'
+              examples:
+                cordoba:
+                  value:
+                    city: { id: 3860259, name: Córdoba, province: Provincia de Córdoba, country: Argentina, latitude: -31.40648, longitude: -64.18853 }
+                    distance: 0.9
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          description: No se encontró ninguna ciudad para la ubicación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { code: NO_CITY_FOUND }
         '502':
           $ref: '#/components/responses/ProviderUnavailable'
         '504':
@@ -192,6 +238,39 @@ components:
           maximum: 180
           description: Longitud de la ciudad en grados decimales (WGS84). METRIC → °.
           x-unit: { METRIC: '°' }
+    UserLocation:
+      type: object
+      required: [latitude, longitude]
+      additionalProperties: false
+      description: Ubicación aproximada del usuario, con precisión reducida a 2 decimales (~1 km).
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Latitud en grados decimales (WGS84), redondeada a 2 decimales. METRIC → °.
+          x-unit: { METRIC: '°' }
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Longitud en grados decimales (WGS84), redondeada a 2 decimales. METRIC → °.
+          x-unit: { METRIC: '°' }
+    NearestCity:
+      type: object
+      required: [city, distance]
+      additionalProperties: false
+      properties:
+        city:
+          $ref: '#/components/schemas/City'
+        distance:
+          type: number
+          format: double
+          minimum: 0
+          description: Distancia en línea recta entre la ubicación recibida y la ciudad, con 1 decimal. METRIC → km.
+          x-unit: { METRIC: km }
     CitySearchPage:
       type: object
       required: [items, hasMore]
@@ -272,4 +351,4 @@ components:
       properties:
         code:
           type: string
-          enum: [INVALID_REQUEST, PROVIDER_UNAVAILABLE, PROVIDER_TIMEOUT]
+          enum: [INVALID_REQUEST, PROVIDER_UNAVAILABLE, PROVIDER_TIMEOUT, NO_CITY_FOUND]

@@ -27,7 +27,9 @@ public class OpenMeteoConfig {
     @Bean
     CityCatalog cityCatalog(RestClient.Builder builder,
             @Value("${chiflete.open-meteo.geocoding-url}") String geocodingUrl) {
-        return new OpenMeteoCityCatalog(builder.clone().baseUrl(geocodingUrl).build());
+        // La consulta por id (002) usa los tiempos cortos de nearest-city (research R5).
+        return new OpenMeteoCityCatalog(builder.clone().baseUrl(geocodingUrl).build(),
+                GeoNamesConfig.shortTimeoutClient(builder, geocodingUrl));
     }
 
     @Bean

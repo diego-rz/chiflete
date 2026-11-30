@@ -44,6 +44,8 @@ final class OperationLog {
             finish("TIMEOUT");
             throw e;
         } catch (ProviderUnavailableException e) {
+            // Código de error del proveedor, si lo informó (002): no es un dato del usuario.
+            e.providerStatus().ifPresent(status -> with("providerStatus", status));
             finish("PROVIDER_ERROR");
             throw e;
         }
@@ -51,6 +53,7 @@ final class OperationLog {
 
     void finish(String outcome) {
         LoggingEventBuilder event = "SUCCESS".equals(outcome) || "NO_RESULTS".equals(outcome)
+                        || "NO_CITY".equals(outcome)
                 ? log.atInfo()
                 : log.atWarn();
         event = event.addKeyValue("operation", operation).addKeyValue("outcome", outcome);

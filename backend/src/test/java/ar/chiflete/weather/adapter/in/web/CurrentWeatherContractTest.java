@@ -17,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
@@ -36,6 +37,9 @@ class CurrentWeatherContractTest {
 
     @MockitoBean
     GetCurrentWeather getCurrentWeather;
+
+    @MockitoBean
+    FindNearestCity findNearestCity;
 
     @Test
     void completeWeatherIsValid() throws Exception {

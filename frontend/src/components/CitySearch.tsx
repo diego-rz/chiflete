@@ -28,6 +28,8 @@ type SearchState =
 
 interface Props {
   onSelect: (city: City) => void;
+  /** Cada cambio del texto, también por debajo de 3 caracteres (002: descarta la detección, FR-006). */
+  onTextChange?: (text: string) => void;
 }
 
 async function fetchPage(query: string, offset: number, signal: AbortSignal): Promise<CitySearchPage> {
@@ -42,7 +44,7 @@ async function fetchPage(query: string, offset: number, signal: AbortSignal): Pr
  * la lista corresponde siempre al texto actual (Edge Cases, "Respuestas fuera de orden"). Cambiar
  * el texto vuelve a la primera tanda de 5.
  */
-export function CitySearch({ onSelect }: Props) {
+export function CitySearch({ onSelect, onTextChange }: Props) {
   const inputId = useId();
   const [text, setText] = useState("");
   const [state, setState] = useState<SearchState>({ status: "idle" });
@@ -50,6 +52,7 @@ export function CitySearch({ onSelect }: Props) {
 
   function search(value: string) {
     setText(value);
+    onTextChange?.(value);
     const query = value.trim();
     if (query.length < MIN_QUERY_LENGTH) {
       cancel();

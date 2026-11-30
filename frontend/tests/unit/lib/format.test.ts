@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
+import { t } from "@/i18n/t";
+import { formatDistance, formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
 
 describe("toCardinal", () => {
   it("usa 8 puntos con sectores de 45° centrados", () => {
@@ -54,5 +55,18 @@ describe("formatNumber", () => {
     expect(formatNumber(20.84)).toBe("20,8");
     expect(formatNumber(0)).toBe("0");
     expect(formatNumber(1010.9)).toBe("1010,9");
+  });
+});
+
+describe("formatDistance", () => {
+  it("redondea a km enteros con el texto del catálogo (FR-011a)", () => {
+    expect(formatDistance(1.7)).toBe("A 2 km de tu ubicación");
+    expect(formatDistance(120.3)).toBe("A 120 km de tu ubicación");
+    expect(formatDistance(1)).toBe("A 1 km de tu ubicación");
+  });
+
+  it("por debajo de 1 km indica menos de 1 km", () => {
+    expect(formatDistance(0.4)).toBe(t("location.distanceUnderOne"));
+    expect(formatDistance(0)).toBe("A menos de 1 km de tu ubicación");
   });
 });

@@ -7,6 +7,7 @@ import org.springframework.web.client.RestClient;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import ar.chiflete.weather.adapter.out.ProviderCalls;
 import ar.chiflete.weather.application.port.out.WeatherProvider;
 import ar.chiflete.weather.domain.WeatherObservation;
 

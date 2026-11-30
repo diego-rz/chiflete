@@ -107,6 +107,52 @@ describe("callBackend", () => {
     expect(logs[0]).not.toContain("10.0.0.5");
   });
 
+  it("hace un POST con el cuerpo JSON y no registra el cuerpo (002, FR-020)", async () => {
+    vi.stubEnv("BACKEND_URL", "http://backend:8080");
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    fetchMock.mockImplementation(
+      async () =>
+        new Response('{"city":{"id":1,"name":"X","latitude":0,"longitude":0},"distance":1.7}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const body = JSON.stringify({ latitude: -31.42, longitude: -64.18 });
+
+    const response = await callBackend("NEAREST_CITY", "/api/v1/nearest-city", { method: "POST", body });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ distance: 1.7 });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe("http://backend:8080/api/v1/nearest-city");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(body);
+    expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+    expect(timeoutSpy).toHaveBeenCalledWith(5000);
+    expect(logs).toHaveLength(1);
+    const entry = JSON.parse(logs[0] ?? "{}") as Record<string, unknown>;
+    expect(entry).toMatchObject({ operation: "NEAREST_CITY", outcome: "SUCCESS", status: 200 });
+    expect(logs[0]).not.toContain("31.42");
+    expect(logs[0]).not.toContain("64.18");
+    expect(logs[0]).not.toContain("nearest-city");
+  });
+
+  it("un POST que no llega al backend también se traduce a 504/502", async () => {
+    vi.stubEnv("BACKEND_URL", "http://backend:8080");
+    const body = JSON.stringify({ latitude: -31.42, longitude: -64.18 });
+
+    fetchMock.mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
+    const timedOut = await callBackend("NEAREST_CITY", "/api/v1/nearest-city", { method: "POST", body });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const unavailable = await callBackend("NEAREST_CITY", "/api/v1/nearest-city", { method: "POST", body });
+
+    expect(timedOut.status).toBe(504);
+    expect(await timedOut.json()).toEqual({ code: "PROVIDER_TIMEOUT" });
+    expect(unavailable.status).toBe(502);
+    expect(await unavailable.json()).toEqual({ code: "PROVIDER_UNAVAILABLE" });
+    expect(logs.join("\n")).not.toContain("31.42");
+  });
+
   it("reenvía los 4xx y 5xx del backend tal cual", async () => {
     vi.stubEnv("BACKEND_URL", "http://backend:8080");
     for (const [status, code] of [

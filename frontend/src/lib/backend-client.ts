@@ -6,7 +6,8 @@
  * - Reenvía el estado y el cuerpo del backend sin redefinirlos (Principio I).
  * - Si el backend no responde a tiempo o es inaccesible, responde como él lo haría ante un fallo
  *   del proveedor: 504 PROVIDER_TIMEOUT o 502 PROVIDER_UNAVAILABLE, sin detalles (FR-022a, FR-023).
- * - Registra una línea JSON por llamada, sin la query string ni IPs (FR-028a, FR-028b).
+ * - Registra una línea JSON por llamada, sin la URL, la query string, el cuerpo ni IPs (FR-028a,
+ *   FR-028b; en 002, el cuerpo lleva la ubicación del usuario: FR-020).
  */
 
 import type { components } from "@/lib/api-types";
@@ -15,17 +16,30 @@ type ErrorBody = components["schemas"]["Error"];
 
 export const BACKEND_TIMEOUT_MS = 5000;
 
-export type Operation = "SEARCH" | "CURRENT_WEATHER";
+export type Operation = "SEARCH" | "CURRENT_WEATHER" | "NEAREST_CITY";
+
+/** Petición con cuerpo JSON (002: `POST /api/v1/nearest-city`, research R10). */
+export interface BackendRequestInit {
+  method: "POST";
+  body: string;
+}
 
 type Outcome = "SUCCESS" | "ERROR" | "TIMEOUT" | "UNAVAILABLE";
 
-export async function callBackend(operation: Operation, pathAndQuery: string): Promise<Response> {
+export async function callBackend(
+  operation: Operation,
+  pathAndQuery: string,
+  init?: BackendRequestInit,
+): Promise<Response> {
   const started = performance.now();
   const url = `${process.env.BACKEND_URL ?? ""}${pathAndQuery}`;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS),
       cache: "no-store",
+      ...(init === undefined
+        ? {}
+        : { method: init.method, body: init.body, headers: { "content-type": "application/json" } }),
     });
     const body = await response.text();
     log(operation, response.ok ? "SUCCESS" : "ERROR", started, response.status);
