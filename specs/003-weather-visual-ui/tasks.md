@@ -36,14 +36,14 @@ description: "Task list for feature 003-weather-visual-ui"
 
 **Purpose**: Contrato 1.2.0, fixtures reales, ADR, fuente y dependencia de pruebas.
 
-- [ ] T001 Copiar `specs/003-weather-visual-ui/contracts/openapi.yaml` a `contract/openapi.yaml` (versión 1.2.0: esquema `WeatherCondition` con `enum: [CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, THUNDERSTORM]` y propiedades opcionales `condition` e `isDay: boolean` en `CurrentWeather`) y ejecutar `make generate`. Verificar en `backend/target/generated-sources` el nombre y paquete del enum generado (`ar.chiflete.weather.adapter.in.web.model.WeatherCondition`) y los setters `setCondition`/`setIsDay` del modelo `CurrentWeather` (plan, "Pendiente de verificar"). Verificar también que `frontend/src/lib/api-types.ts` tiene `components["schemas"]["WeatherCondition"]` y `condition?`/`isDay?` en `CurrentWeather`. `./mvnw compile` y `npx tsc --noEmit` deben pasar
-- [ ] T002 [P] Capturar respuestas reales de Open-Meteo como fixtures. Es la única tarea con red y solo usa coordenadas de ciudades. Guardarlas en `backend/src/test/resources/openmeteo/`:
+- [X] T001 Copiar `specs/003-weather-visual-ui/contracts/openapi.yaml` a `contract/openapi.yaml` (versión 1.2.0: esquema `WeatherCondition` con `enum: [CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, THUNDERSTORM]` y propiedades opcionales `condition` e `isDay: boolean` en `CurrentWeather`) y ejecutar `make generate`. Verificar en `backend/target/generated-sources` el nombre y paquete del enum generado (`ar.chiflete.weather.adapter.in.web.model.WeatherCondition`) y los setters `setCondition`/`setIsDay` del modelo `CurrentWeather` (plan, "Pendiente de verificar"). Verificar también que `frontend/src/lib/api-types.ts` tiene `components["schemas"]["WeatherCondition"]` y `condition?`/`isDay?` en `CurrentWeather`. `./mvnw compile` y `npx tsc --noEmit` deben pasar
+- [X] T002 [P] Capturar respuestas reales de Open-Meteo como fixtures. Es la única tarea con red y solo usa coordenadas de ciudades. Guardarlas en `backend/src/test/resources/openmeteo/`:
   - `forecast-cordoba-condition.json`: `GET https://api.open-meteo.com/v1/forecast?latitude=-31.4135&longitude=-64.18105&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,visibility,weather_code,is_day&timeformat=unixtime&timezone=GMT`;
   - `forecast-tokyo-night.json`: misma consulta con `latitude=35.6895&longitude=139.69171`, capturada cuando allí sea de noche (`"is_day":0`; si no lo es, elegir una ciudad donde sí lo sea y anotarla);
   - `forecast-unknown-code.json`, derivada de `forecast-cordoba-condition.json`, con `"weather_code":4` y `"is_day":2`.
 
   Documentar petición, fecha y valores de `weather_code`/`is_day` de cada una en `backend/src/test/resources/openmeteo/README.md` (sección "Añadidas el AAAA-MM-DD para la funcionalidad 003")
-- [ ] T003 [P] Crear `docs/adr/0003-presentacion-de-la-condicion.md`:
+- [X] T003 [P] Crear `docs/adr/0003-presentacion-de-la-condicion.md`:
   - **Contexto:** FR-001 a FR-005, FR-027 y FR-028.
   - **Decisión:** clasificación WMO → 8 categorías en el dominio y enum en el contrato (research R2, R3); SVG propios animados con CSS (R4, R5); fuente local con `next/font/local` (R8); paleta en TS como fuente única y probada (R6).
   - **Alternativas:** código WMO crudo en el contrato, Meteocons/Weather Icons, Lottie, imágenes rasterizadas, `next/font/google`, Motion.
@@ -51,14 +51,14 @@ description: "Task list for feature 003-weather-visual-ui"
   - **Diagrama C4 de componentes del frontend en Mermaid:** `page.tsx` → `WeatherScene` → `weather-presentation.ts`, `ConditionIcon`, `illustrations/*`, con `CurrentWeatherCard` dentro de la escena. Añadir también la línea que va del adaptador `OpenMeteoWeatherProvider` al dominio `WeatherCondition`.
 
   Enlazarlo desde `docs/adr/0001-arquitectura-inicial.md` (lista de ADR posteriores), igual que el 0002
-- [ ] T004 [P] Añadir la fuente Bricolage Grotesque (research R8):
+- [X] T004 [P] Añadir la fuente Bricolage Grotesque (research R8):
   1. En el scratchpad, `npm pack @fontsource-variable/bricolage-grotesque@5.3.0` y extraer el paquete.
   2. Copiar `files/bricolage-grotesque-latin-wght-normal.woff2` y `files/bricolage-grotesque-latin-ext-wght-normal.woff2` a `frontend/src/app/fonts/`.
   3. Copiar el texto de la licencia SIL OFL 1.1 del paquete a `frontend/src/app/fonts/OFL.txt`.
   4. Comprobar que los dos archivos suman ≤ 64 KB.
 
   NO añadir el paquete a `package.json`
-- [ ] T005 [P] Añadir `@axe-core/playwright` 4.14.x como devDependency en `frontend/package.json` con `npm install --save-dev @axe-core/playwright@4.14` (research R10). Debe actualizarse `frontend/package-lock.json`. Ninguna dependencia de ejecución nueva
+- [X] T005 [P] Añadir `@axe-core/playwright` 4.14.x como devDependency en `frontend/package.json` con `npm install --save-dev @axe-core/playwright@4.14` (research R10). Debe actualizarse `frontend/package-lock.json`. Ninguna dependencia de ejecución nueva
 
 ---
 
@@ -68,21 +68,21 @@ description: "Task list for feature 003-weather-visual-ui"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T006 [P] Prueba `frontend/tests/unit/lib/contrast.test.ts` para el ayudante de pruebas `frontend/tests/unit/lib/contrast.ts`:
+- [X] T006 [P] Prueba `frontend/tests/unit/lib/contrast.test.ts` para el ayudante de pruebas `frontend/tests/unit/lib/contrast.ts`:
   - `contrastRatio("#000000", "#ffffff")` = 21 (±0,01);
   - `contrastRatio("#777777", "#ffffff")` ≈ 4,48;
   - `contrastRatio("#0f2433", "#7891a8")` ≈ 4,85;
   - es simétrica;
   - acepta `#rrggbb` en mayúsculas y minúsculas y lanza un error ante otro formato.
-- [ ] T007 Implementar `frontend/tests/unit/lib/contrast.ts` (luminancia relativa WCAG 2.2 con umbral 0,03928 y `contrastRatio(a, b)`, ≈ 15 líneas, solo pruebas) para que pase T006
-- [ ] T008 Prueba `frontend/tests/unit/lib/weather-presentation.test.ts`, bloque "temas neutrales":
+- [X] T007 Implementar `frontend/tests/unit/lib/contrast.ts` (luminancia relativa WCAG 2.2 con umbral 0,03928 y `contrastRatio(a, b)`, ≈ 15 líneas, solo pruebas) para que pase T006
+- [X] T008 Prueba `frontend/tests/unit/lib/weather-presentation.test.ts`, bloque "temas neutrales":
   - `neutralThemes.light` = `{ skyFrom: "#e6ecf0", skyTo: "#e6ecf0", ground: "#e6ecf0", ink: "#0f2433" }`;
   - `neutralThemes.dark` = `{ skyFrom: "#121c26", skyTo: "#121c26", ground: "#121c26", ink: "#e3eaef" }`;
   - contraste `ink` contra cada color ≥ 4,5;
   - los valores de tinta, fondo, superficie, acento, aviso, error y foco de ambos temas coinciden con las variables de `frontend/src/app/globals.css` (leer el archivo con `node:fs` y comparar cada `--nombre: #valor` dentro de `:root` y de `@media (prefers-color-scheme: dark)`);
   - contraste ≥ 4,5 del texto normal contra superficie y fondo, y ≥ 3 del acento y del foco contra superficie y fondo, en ambos temas (research R7, R13);
   - `globals.css` contiene la regla `@media (prefers-reduced-motion: reduce)` que anula `animation` y `transition` en `*, *::before, *::after` (FR-023) y declara `font-family: var(--font-sans)` en `body`.
-- [ ] T009 Crear `frontend/src/lib/weather-presentation.ts` con:
+- [X] T009 Crear `frontend/src/lib/weather-presentation.ts` con:
   - el tipo `ScenePalette = { skyFrom: string; skyTo: string; ground: string; ink: string }`;
   - `neutralThemes: Record<"light" | "dark", ScenePalette>`;
   - `themeTokens: Record<"light" | "dark", { background, surface, ink, muted, border, accent, warning, error, focus }>`. Valores iniciales de research R13: tinta `#0f2433`, bruma `#e6ecf0`, noche `#121c26`, acento `#1f6fb2` / `#7ab8ec`, aviso `#8a5a00` / `#f0c36a`, error `#a3221b` / `#ff9b8f`. Superficie, `muted`, borde y foco se eligen para que pase el contraste.
@@ -93,18 +93,18 @@ description: "Task list for feature 003-weather-visual-ui"
   - la regla global `@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }` (FR-023, research R5).
 
   Debe pasar T008
-- [ ] T010 [P] Prueba E2E `frontend/tests/e2e/assets.spec.ts`:
+- [X] T010 [P] Prueba E2E `frontend/tests/e2e/assets.spec.ts`:
   - la familia tipográfica calculada de `document.body` no empieza por `system-ui` y `document.fonts` tiene una fuente cargada (`status === "loaded"`) servida desde `/_next/static/media/*.woff2` del mismo origen (research R8);
   - registrar todas las peticiones de la página (`page.on("request")`) desde que se abre hasta que se muestra el clima de Mendoza y exigir que todas vayan al origen de la aplicación (FR-028);
   - usa Mendoza del backend simulado (T012) y debe fallar antes de T011.
-- [ ] T011 Aplicar la fuente en `frontend/src/app/layout.tsx` con `localFont` de `next/font/local`:
+- [X] T011 Aplicar la fuente en `frontend/src/app/layout.tsx` con `localFont` de `next/font/local`:
   - archivos de T004, `display: "swap"`, `variable: "--font-sans"` y respaldo `system-ui`;
   - en `globals.css`, `font-family: var(--font-sans)` en `body` y `--font-sans` en `@theme inline`;
   - comprobar en `frontend/node_modules/next/dist/docs/01-app/03-api-reference/02-components/font.md` cómo declarar dos archivos con distinto `unicode-range` (`declarations` o dos instancias) y anotar el resultado (plan, "Pendiente de verificar");
   - `npm run build` debe terminar sin acceso a red.
 
   Debe pasar T010.
-- [ ] T012 [P] Ampliar el backend simulado `frontend/tests/e2e/mock-backend.mts`:
+- [X] T012 [P] Ampliar el backend simulado `frontend/tests/e2e/mock-backend.mts`:
   - Añadir `condition`/`isDay` a las entradas existentes de `weatherByCityId`:
     - Córdoba 3860259: `condition: "CLEAR", isDay: false`;
     - Rosario 3838583: `condition: "RAIN", isDay: false`;
@@ -138,27 +138,27 @@ description: "Task list for feature 003-weather-visual-ui"
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T013 [P] [US1] Prueba de dominio `backend/src/test/java/ar/chiflete/weather/domain/WeatherConditionTest.java`. Parametrizar `WeatherCondition.fromWmoCode` con la tabla de data-model.md:
+- [X] T013 [P] [US1] Prueba de dominio `backend/src/test/java/ar/chiflete/weather/domain/WeatherConditionTest.java`. Parametrizar `WeatherCondition.fromWmoCode` con la tabla de data-model.md:
   - `CLEAR` "0, 1"; `PARTLY_CLOUDY` "2"; `CLOUDY` "3"; `FOG` "45, 48";
   - `DRIZZLE` "51, 53, 55, 56, 57"; `RAIN` "61, 63, 65, 66, 67, 80, 81, 82";
   - `SNOW` "71, 73, 75, 77, 85, 86"; `THUNDERSTORM` "95, 96, 99";
   - `null`, -1, 4, 44, 50, 100 → `Optional.empty()` (FR-004).
-- [ ] T014 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/domain/CurrentWeatherTest.java`:
+- [X] T014 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/domain/CurrentWeatherTest.java`:
   - `weatherCode` 61 → `condition` `Optional.of(RAIN)`; `weatherCode` 4 o `null` → `Optional.empty()`;
   - `isDay` 1 → `Optional.of(true)`, 0 → `Optional.of(false)`, 2 o `null` → `Optional.empty()`;
   - `condition` e `isDay` son independientes (código desconocido con `isDay` 1 → sin condición y `isDay` true);
   - el resto de campos y `stale` no cambian.
-- [ ] T015 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoWeatherProviderTest.java`:
+- [X] T015 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoWeatherProviderTest.java`:
   - `EXPECTED_URL` debe pedir `current=…,visibility,weather_code,is_day`;
   - con `forecast-cordoba-condition.json` la observación trae el `weatherCode` y el `isDay` capturados;
   - con `forecast-tokyo-night.json`, `isDay` 0;
   - con `forecast-unknown-code.json`, `weatherCode` 4 e `isDay` 2 (el adaptador no clasifica: entrega el código crudo);
   - con `forecast-cordoba.json` (sin esos campos), ambos `null`.
-- [ ] T016 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/in/web/CurrentWeatherContractTest.java`:
+- [X] T016 [P] [US1] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/in/web/CurrentWeatherContractTest.java`:
   - una respuesta con `condition: "CLEAR"` e `isDay: false` es válida contra `contract/openapi.yaml` y trae exactamente esos valores;
   - con condición desconocida, el JSON no contiene la clave `condition` (ni `null`) y sí `isDay` si se conoce (FR-002);
   - las pruebas existentes siguen pasando.
-- [ ] T017 [P] [US1] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts` con los bloques "variante", "paletas" y "atenuación":
+- [X] T017 [P] [US1] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts` con los bloques "variante", "paletas" y "atenuación":
   - `variantOf` sigue la tabla de data-model.md:
     - `idle`/`loading`/`error` → neutral;
     - sin `condition` → neutral;
@@ -168,13 +168,13 @@ description: "Task list for feature 003-weather-visual-ui"
   - Para cada paleta y para `dim(paleta)`: contraste de `ink` ≥ 4,5 contra `skyFrom`, `skyTo` y `ground` (FR-022, SC-003).
   - `dim` conserva `ink` y cambia los otros tres colores.
   - `dim` mezcla al 70 % con el gris de igual luminancia: la luminancia de cada color atenuado difiere < 0,01 de la original.
-- [ ] T018 [P] [US1] Prueba `frontend/tests/unit/components/ConditionIcon.test.tsx`. Para cada una de las 16 combinaciones, el icono:
+- [X] T018 [P] [US1] Prueba `frontend/tests/unit/components/ConditionIcon.test.tsx`. Para cada una de las 16 combinaciones, el icono:
   - es un `svg` con `role="img"`;
   - tiene el `aria-label` de `conditionIcon.{CONDICIÓN}.{day|night}` del catálogo;
   - es distinto entre día y noche de la misma condición (atributo `data-variant`).
 
   La variante neutral no tiene icono de condición.
-- [ ] T019 [P] [US1] Prueba `frontend/tests/unit/components/WeatherScene.test.tsx`:
+- [X] T019 [P] [US1] Prueba `frontend/tests/unit/components/WeatherScene.test.tsx`:
   - con `weather` cargado de condición `CLEAR` e `isDay: false`:
     - la escena tiene `data-condition="CLEAR"`, `data-daylight="night"` y `data-stale="false"`;
     - muestra el texto de `condition.CLEAR` y de `daylight.night`;
@@ -188,8 +188,8 @@ description: "Task list for feature 003-weather-visual-ui"
   - en estado `loading` y `error`: escena neutral, nunca la condición pasada por props anteriores. Rerenderizar de `loaded` (RAIN) a `loading` y comprobar que no queda `data-condition="RAIN"` (FR-011);
   - recorrer las 8 categorías × día/noche y comprobar que cada una monta una ilustración distinta (`data-illustration`);
   - la transición de opacidad de la escena solo se declara con la variante `motion-safe:` (clase de la escena) y la ilustración atenuada no lleva clases `animate-*`.
-- [ ] T020 [P] [US1] Actualizar `frontend/tests/unit/components/CurrentWeatherCard.test.tsx`: siguen pasando todas las aserciones de 001 y 002 (siete datos, unidades, "-", hora, aviso, distancia, "Actualizar"). Solo cambian selectores si el marcado cambió (FR-007)
-- [ ] T021 [P] [US1] Prueba E2E `frontend/tests/e2e/condition.spec.ts`, bloque US1, con `expectMobileFriendly` tras cada paso:
+- [X] T020 [P] [US1] Actualizar `frontend/tests/unit/components/CurrentWeatherCard.test.tsx`: siguen pasando todas las aserciones de 001 y 002 (siete datos, unidades, "-", hora, aviso, distancia, "Actualizar"). Solo cambian selectores si el marcado cambió (FR-007)
+- [X] T021 [P] [US1] Prueba E2E `frontend/tests/e2e/condition.spec.ts`, bloque US1, con `expectMobileFriendly` tras cada paso:
   - buscar y elegir Mendoza → escena `data-condition="CLEAR"` `data-daylight="day"` y nombre "Despejado" visible antes que la temperatura en el orden del DOM (FR-006);
   - Córdoba (Argentina) → `data-daylight="night"`;
   - Salta → `PARTLY_CLOUDY` de día;
@@ -206,20 +206,20 @@ description: "Task list for feature 003-weather-visual-ui"
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Crear `backend/src/main/java/ar/chiflete/weather/domain/WeatherCondition.java` (enum con las 8 categorías y `static Optional<WeatherCondition> fromWmoCode(Integer code)` según la tabla de research R3; sin Spring ni Jackson) para que pase T013
-- [ ] T023 [US1] Añadir `Integer weatherCode` e `Integer isDay` a `backend/src/main/java/ar/chiflete/weather/domain/WeatherObservation.java`, y `Optional<WeatherCondition> condition` y `Optional<Boolean> isDay` a `backend/src/main/java/ar/chiflete/weather/domain/CurrentWeather.java`. En `from()`: `isDay` "1 → true, 0 → false, cualquier otro valor o null → vacío" (data-model.md). Actualizar `NO_DATA` y los constructores usados en pruebas existentes. Debe pasar T014
-- [ ] T024 [US1] En `backend/src/main/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoWeatherProvider.java`:
+- [X] T022 [US1] Crear `backend/src/main/java/ar/chiflete/weather/domain/WeatherCondition.java` (enum con las 8 categorías y `static Optional<WeatherCondition> fromWmoCode(Integer code)` según la tabla de research R3; sin Spring ni Jackson) para que pase T013
+- [X] T023 [US1] Añadir `Integer weatherCode` e `Integer isDay` a `backend/src/main/java/ar/chiflete/weather/domain/WeatherObservation.java`, y `Optional<WeatherCondition> condition` y `Optional<Boolean> isDay` a `backend/src/main/java/ar/chiflete/weather/domain/CurrentWeather.java`. En `from()`: `isDay` "1 → true, 0 → false, cualquier otro valor o null → vacío" (data-model.md). Actualizar `NO_DATA` y los constructores usados en pruebas existentes. Debe pasar T014
+- [X] T024 [US1] En `backend/src/main/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoWeatherProvider.java`:
   - añadir `,weather_code,is_day` a `FORECAST_URI`;
   - añadir `@JsonProperty("weather_code") Integer weatherCode` e `@JsonProperty("is_day") Integer isDay` al record `Current`;
   - pasarlos a `WeatherObservation`.
 
   Debe pasar T015
-- [ ] T025 [US1] En `getCurrentWeather` de `backend/src/main/java/ar/chiflete/weather/adapter/in/web/CitiesController.java`, mapear `weather.condition()` al enum generado (`WeatherCondition.fromValue(c.name())`) y `weather.isDay()` con los setters del modelo, con `orElse(null)` para que Jackson `non_null` los omita. Debe pasar T016. `HexagonalArchitectureTest` debe seguir pasando
-- [ ] T026 [US1] Añadir a `frontend/src/i18n/messages/es.json`:
+- [X] T025 [US1] En `getCurrentWeather` de `backend/src/main/java/ar/chiflete/weather/adapter/in/web/CitiesController.java`, mapear `weather.condition()` al enum generado (`WeatherCondition.fromValue(c.name())`) y `weather.isDay()` con los setters del modelo, con `orElse(null)` para que Jackson `non_null` los omita. Debe pasar T016. `HexagonalArchitectureTest` debe seguir pasando
+- [X] T026 [US1] Añadir a `frontend/src/i18n/messages/es.json`:
   - `condition.CLEAR` "Despejado", `condition.PARTLY_CLOUDY` "Parcialmente nublado", `condition.CLOUDY` "Nublado", `condition.FOG` "Niebla", `condition.DRIZZLE` "Llovizna", `condition.RAIN` "Lluvia", `condition.SNOW` "Nieve", `condition.THUNDERSTORM` "Tormenta";
   - `daylight.day` "De día", `daylight.night` "De noche";
   - las 16 claves `conditionIcon.{CONDICIÓN}.{day|night}` con una descripción breve del icono, p. ej. `conditionIcon.CLEAR.day` "Sol en un cielo despejado" y `conditionIcon.CLEAR.night` "Luna en un cielo despejado".
-- [ ] T027 [US1] Completar `frontend/src/lib/weather-presentation.ts`:
+- [X] T027 [US1] Completar `frontend/src/lib/weather-presentation.ts`:
   - tipos `Daylight = "day" | "night"` y `ConditionVariant` (data-model.md);
   - `variantOf(state)`;
   - `palettes: Record<WeatherCondition, Record<Daylight, ScenePalette>>` con los valores de research R6, usando el tipo generado `components["schemas"]["WeatherCondition"]`;
@@ -227,15 +227,19 @@ description: "Task list for feature 003-weather-visual-ui"
   - `presentationOf(variant, stale, theme)`, que devuelve `nameKey`, `daylightKey`, `iconLabelKey` y `palette`.
 
   Debe pasar T017
-- [ ] T028 [P] [US1] Crear `frontend/src/components/ConditionIcon.tsx`, con los 16 iconos SVG propios (retícula 24 × 24, trazo 1,75, extremos redondeados, `currentColor`). Cada uno lleva `role="img"`, `aria-label={t(iconLabelKey)}` y `data-variant`. Debe pasar T018
-- [ ] T029 [P] [US1] Crear las ilustraciones SVG propias en `frontend/src/components/illustrations/`, una por categoría (`Clear.tsx`, `PartlyCloudy.tsx`, `Cloudy.tsx`, `Fog.tsx`, `Drizzle.tsx`, `Rain.tsx`, `Snow.tsx`, `Thunderstorm.tsx`) con prop `daylight`, más `Neutral.tsx`, que solo dibuja el horizonte: sin sol, luna, nubes, niebla ni precipitación (FR-008). Requisitos:
-  - `aria-hidden="true"`, `data-illustration="{categoría}-{daylight}"`, `viewBox` fijo y `preserveAspectRatio="xMidYMax slice"`;
+
+  **Desviación**: en lugar de `presentationOf` se implementó `sceneVariables(variant, stale)`, que devuelve solo las variables CSS de la escena (`--sky-from`, `--sky-to`, `--ground` y, con condición, `--ink`), ya con `dim` si `stale`. No recibe `theme`: la paleta de una condición no depende del tema, y la escena neutral apunta a `var(--background)` y hereda `--ink` del tema, así que sigue la preferencia del sistema sin JavaScript (FR-018). Las claves (`condition.*`, `daylight.*`, `conditionIcon.*.*`) se derivan de la variante en `WeatherScene.tsx` y `ConditionIcon.tsx`, que son quienes las muestran; agruparlas en un objeto intermedio no aportaba nada. El comportamiento y las pruebas (T017–T019) son los mismos. Ver la nota en `data-model.md` ("ConditionPresentation")
+- [X] T028 [P] [US1] Crear `frontend/src/components/ConditionIcon.tsx`, con los 16 iconos SVG propios (retícula 24 × 24, trazo 1,75, extremos redondeados, `currentColor`). Cada uno lleva `role="img"`, `aria-label={t(iconLabelKey)}` y `data-variant`. Debe pasar T018
+- [X] T029 [P] [US1] Crear las ilustraciones SVG propias en `frontend/src/components/illustrations/`, una por categoría (`Clear.tsx`, `PartlyCloudy.tsx`, `Cloudy.tsx`, `Fog.tsx`, `Drizzle.tsx`, `Rain.tsx`, `Snow.tsx`, `Thunderstorm.tsx`) con prop `daylight`, más `Neutral.tsx`, que solo dibuja el horizonte: sin sol, luna, nubes, niebla ni precipitación (FR-008). Requisitos:
+  - `aria-hidden="true"`, `data-illustration="{categoría}-{daylight}"`, `viewBox` fijo y `preserveAspectRatio="xMidYMax slice"` (**desviación**: se usa `"xMidYMid meet"`, ver la nota al final de la tarea);
   - colores desde las variables de la escena;
   - ≤ 3 KB por variante;
   - dibujadas en reposo: el primer fotograma es el representativo (FR-013).
 
+  **Desviación** (`preserveAspectRatio`): la franja de la ilustración tiene alto fijo (`h-36`, 144 px) y el `viewBox` es 320 × 144, así que a 320 px encaja exacto con cualquiera de los dos valores. A más ancho, `slice` escala para llenar el ancho y recorta por arriba: a 576 px (ancho máximo de la columna) escala 1,8 y solo deja visibles las 80 unidades inferiores, con lo que se pierden el sol, la luna, las estrellas y la parte alta de las nubes (dibujados entre y = 20 y 90). Con `meet` la ilustración se ve entera y centrada sobre el degradado del cielo, que sí llena la franja, así que no quedan márgenes de otro color.
+
   Añadir a `frontend/src/app/globals.css` los `@keyframes` y las utilidades `--animate-*` de research R5: deriva de nubes 18–30 s, niebla 24 s, caída de gotas 0,9–1,6 s, copos 6–9 s, titileo de estrellas 4–7 s y relámpago que aparece y se desvanece una vez cada 6 s. Solo animan `transform` y `opacity`. Aplicarlos a grupos del SVG con `motion-safe:animate-*` y `data-animated`. Comprobar que `motion-safe:` y `@theme --animate-*` funcionan con el plugin de Turbopack (plan, "Pendiente de verificar")
-- [ ] T030 [US1] Crear `frontend/src/components/WeatherScene.tsx`, una sección a sangre con:
+- [X] T030 [US1] Crear `frontend/src/components/WeatherScene.tsx`, una sección a sangre con:
   - el cielo (degradado `var(--sky-from)` → `var(--sky-to)`) con la ilustración en su propia franja;
   - el nombre de la condición en 39 px / 700 / −0,02 em;
   - "De día"/"De noche", el icono, la temperatura en 31 px / 600, y la ciudad y región;
@@ -248,13 +252,13 @@ description: "Task list for feature 003-weather-visual-ui"
   - Fundido de opacidad de 400 ms al cambiar de variante, solo con `motion-safe:`.
 
   Debe pasar T019
-- [ ] T031 [US1] Adaptar `frontend/src/components/CurrentWeatherCard.tsx` para mostrarse sobre el "suelo" de la escena:
+- [X] T031 [US1] Adaptar `frontend/src/components/CurrentWeatherCard.tsx` para mostrarse sobre el "suelo" de la escena:
   - datos en pares etiqueta/valor con `tabular-nums` (2 columnas a ≥ 640 px);
   - color `var(--ink)`;
   - aviso de desactualización, hora de observación, distancia y "Actualizar" con los mismos textos y el mismo comportamiento.
 
   Debe pasar T020
-- [ ] T032 [US1] Integrar `WeatherScene` en `frontend/src/app/page.tsx` en lugar del `CurrentWeatherCard` suelto:
+- [X] T032 [US1] Integrar `WeatherScene` en `frontend/src/app/page.tsx` en lugar del `CurrentWeatherCard` suelto:
   - la escena recibe el `WeatherState` actual y se muestra neutral en `idle`, `loading` y `error`;
   - sin cambios en `loadWeather`, `locateUser`, `useLatestRequest` ni en los estados (FR-017).
 
@@ -272,11 +276,11 @@ description: "Task list for feature 003-weather-visual-ui"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T033 [P] [US2] Actualizar las pruebas de componentes:
+- [X] T033 [P] [US2] Actualizar las pruebas de componentes:
   - `frontend/tests/unit/components/LocationMessage.test.tsx`, `ErrorMessage.test.tsx` y `StaleWarning.test.tsx`: cada mensaje muestra su texto actual y un icono decorativo `aria-hidden="true"`; el error usa `role="alert"` y el aviso, `role="status"`, como en 001 y 002 (FR-015);
   - `CitySearch.test.tsx`: el indicador de carga "Buscando…" aparece en el lugar de la lista (FR-016) y "Sin resultados" se distingue de la carga por texto e icono;
   - `LocateButton.test.tsx` y `LoadMoreButton.test.tsx`: icono `aria-hidden` junto al texto y textos y comportamiento sin cambios.
-- [ ] T034 [P] [US2] Prueba E2E `frontend/tests/e2e/visual-language.spec.ts`:
+- [X] T034 [P] [US2] Prueba E2E `frontend/tests/e2e/visual-language.spec.ts`:
   - pantalla inicial: escena neutral (`data-condition="none"`) sin nombre de condición, con búsqueda y "Usar mi ubicación" visibles (criterio 1 de US2);
   - con `test.use({ colorScheme: "dark" })` y con `"light"`: `getComputedStyle(document.body).backgroundColor` coincide con el fondo del tema correspondiente (`themeTokens`);
   - con la página abierta en claro, `page.emulateMedia({ colorScheme: "dark" })` cambia el fondo sin recargar y no cambia las variables de una escena con condición cargada (caso límite "cambio de tema");
@@ -285,16 +289,18 @@ description: "Task list for feature 003-weather-visual-ui"
 
 ### Implementation for User Story 2
 
-- [ ] T035 [P] [US2] Crear los iconos de interfaz en `frontend/src/components/icons/` (`SearchIcon.tsx`, `LocationIcon.tsx`, `WarningIcon.tsx`, `ErrorIcon.tsx`, `RefreshIcon.tsx`, `EmptyIcon.tsx`), con el mismo trazo que `ConditionIcon`. Son decorativos por defecto (`aria-hidden="true"`). Solo si un icono va sin texto visible acepta `labelKey` para `aria-label` con claves `icon.*` nuevas en `frontend/src/i18n/messages/es.json`
-- [ ] T036 [P] [US2] Rediseñar `frontend/src/components/CitySearch.tsx`, `CityResultList.tsx` y `LoadMoreButton.tsx` con los tokens de tema:
+- [X] T035 [P] [US2] Crear los iconos de interfaz en `frontend/src/components/icons/` (`SearchIcon.tsx`, `LocationIcon.tsx`, `WarningIcon.tsx`, `ErrorIcon.tsx`, `RefreshIcon.tsx`, `EmptyIcon.tsx`), con el mismo trazo que `ConditionIcon`. Son decorativos por defecto (`aria-hidden="true"`). Solo si un icono va sin texto visible acepta `labelKey` para `aria-label` con claves `icon.*` nuevas en `frontend/src/i18n/messages/es.json`
+
+  **Desviación**: los iconos se implementaron como exportaciones con nombre de un solo archivo, `frontend/src/components/icons/index.tsx` (`SearchIcon`, `LocationIcon`, `WarningIcon`, `ErrorIcon`, `RefreshIcon`, `EmptyIcon`, más `MoreIcon` y `LoadingIcon`), con el marco común (retícula, trazo, `aria-hidden`) en `icons/Icon.tsx`. Cada icono son dos o tres trazos; un archivo por icono solo repetía el envoltorio. Ninguno va sin texto visible, así que no hizo falta `labelKey` ni claves `icon.*`
+- [X] T036 [P] [US2] Rediseñar `frontend/src/components/CitySearch.tsx`, `CityResultList.tsx` y `LoadMoreButton.tsx` con los tokens de tema:
   - campo con `SearchIcon` y radio de 6 px;
   - lista sobre `surface` con separadores `border`;
   - carga en el lugar de la lista y estado vacío con `EmptyIcon`.
 
   Sin cambiar lógica, textos ni roles. Debe pasar su parte de T033
-- [ ] T037 [P] [US2] Rediseñar `frontend/src/components/LocateButton.tsx` (con `LocationIcon` y estado ocupado visible) y `LocationMessage.tsx` (con `WarningIcon` y color `warning`), sin cambiar lógica ni textos. Debe pasar su parte de T033
-- [ ] T038 [P] [US2] Rediseñar `frontend/src/components/ErrorMessage.tsx` (con `ErrorIcon` y color `error`) y `StaleWarning.tsx` (con `WarningIcon`). Ambos deben ser legibles sobre la superficie del tema y sobre el "suelo" de la escena. Debe pasar su parte de T033
-- [ ] T039 [US2] Componer `frontend/src/app/page.tsx` y `frontend/src/app/layout.tsx`:
+- [X] T037 [P] [US2] Rediseñar `frontend/src/components/LocateButton.tsx` (con `LocationIcon` y estado ocupado visible) y `LocationMessage.tsx` (con `WarningIcon` y color `warning`), sin cambiar lógica ni textos. Debe pasar su parte de T033
+- [X] T038 [P] [US2] Rediseñar `frontend/src/components/ErrorMessage.tsx` (con `ErrorIcon` y color `error`) y `StaleWarning.tsx` (con `WarningIcon`). Ambos deben ser legibles sobre la superficie del tema y sobre el "suelo" de la escena. Debe pasar su parte de T033
+- [X] T039 [US2] Componer `frontend/src/app/page.tsx` y `frontend/src/app/layout.tsx`:
   - cabecera con el nombre de la aplicación (`h1`) y "Usar mi ubicación";
   - búsqueda;
   - escena a sangre;
@@ -319,7 +325,7 @@ description: "Task list for feature 003-weather-visual-ui"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T040 [P] [US3] Prueba E2E `frontend/tests/e2e/accessibility.spec.ts` con `AxeBuilder` de `@axe-core/playwright` y `withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])`. Exige `violations` vacío en cada estado:
+- [X] T040 [P] [US3] Prueba E2E `frontend/tests/e2e/accessibility.spec.ts` con `AxeBuilder` de `@axe-core/playwright` y `withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])`. Exige `violations` vacío en cada estado:
   - inicial;
   - buscando;
   - resultados de "Cor";
@@ -331,14 +337,14 @@ description: "Task list for feature 003-weather-visual-ui"
   - error interno.
 
   Repetir con `colorScheme: "light"` y `"dark"` (SC-004). Registrar en el README los resultados `incomplete` por degradados, que se cubren con T017 (plan, "Pendiente de verificar")
-- [ ] T041 [P] [US3] Ampliar `frontend/tests/e2e/condition.spec.ts` con el movimiento fuera de la escena: con `page.emulateMedia({ reducedMotion: "reduce" })`, en los estados buscando, resultados, detectando ubicación y cargando clima, ningún elemento de la página tiene `animationName` distinto de `none` ni `transitionDuration` distinto de "0s" (FR-023, criterio 3 de US3). Las animaciones de la escena ya las cubre T021
-- [ ] T042 [P] [US3] Prueba E2E `frontend/tests/e2e/keyboard.spec.ts`:
+- [X] T041 [P] [US3] Ampliar `frontend/tests/e2e/condition.spec.ts` con el movimiento fuera de la escena: con `page.emulateMedia({ reducedMotion: "reduce" })`, en los estados buscando, resultados, detectando ubicación y cargando clima, ningún elemento de la página tiene `animationName` distinto de `none` ni `transitionDuration` distinto de "0s" (FR-023, criterio 3 de US3). Las animaciones de la escena ya las cubre T021
+- [X] T042 [P] [US3] Prueba E2E `frontend/tests/e2e/keyboard.spec.ts`:
   - recorrer con `Tab` desde el inicio: "Usar mi ubicación", el campo de búsqueda, los resultados, "Ver más resultados", "Actualizar" y los enlaces de atribución, en ese orden (criterio 4 de US3);
   - cada elemento enfocado tiene `outlineStyle` distinto de `none` y `outlineWidth` ≥ 2 px, en tema claro y oscuro y con una escena de noche y otra de día cargadas (FR-024).
-- [ ] T043 [P] [US3] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts`:
+- [X] T043 [P] [US3] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts`:
   - el color del anillo de foco dentro de la escena (`ink`) tiene contraste ≥ 3 contra `skyTo` y `ground` de cada paleta y de su `dim` (WCAG 1.4.11);
   - `themeTokens.*.focus` tiene contraste ≥ 3 contra `surface` y `background`.
-- [ ] T044 [P] [US3] Ampliar `frontend/tests/unit/components/WeatherScene.test.tsx`:
+- [X] T044 [P] [US3] Ampliar `frontend/tests/unit/components/WeatherScene.test.tsx`:
   - la escena es una `section` con `aria-labelledby` apuntando al nombre de la ciudad;
   - el nombre de la condición y el texto de día/noche son texto del DOM (no solo `aria-label`);
   - con `loading`, el indicador tiene `role="status"`;
@@ -346,9 +352,9 @@ description: "Task list for feature 003-weather-visual-ui"
 
 ### Implementation for User Story 3
 
-- [ ] T045 [US3] Añadir en `frontend/src/app/globals.css` un estilo `:focus-visible` común: anillo de 2 px con `outline-offset: 2px`, color `var(--color-focus)` en superficies del tema y `var(--ink)` dentro de la escena. Revisar `WeatherScene.tsx` y las ilustraciones para cumplir T044 (`focusable="false"` y roles). Deben pasar T042, T043 y T044
-- [ ] T046 [US3] Corregir las infracciones que reporte T040 en los componentes afectados (`frontend/src/components/*.tsx`, `frontend/src/app/page.tsx`), sin cambiar comportamiento ni textos salvo en `es.json`. Ajustar valores de `themeTokens`/`globals.css` si hace falta y mantener T008 y T017 en verde. Debe pasar T040
-- [ ] T047 [US3] Verificar la regla global de movimiento reducido y el uso de `motion-safe:` en las ilustraciones de `frontend/src/components/illustrations/` y en el fundido de `WeatherScene.tsx`. Revisar también las transiciones de los componentes rediseñados en US2. Ajustar si algún elemento sigue animado. Debe pasar T041
+- [X] T045 [US3] Añadir en `frontend/src/app/globals.css` un estilo `:focus-visible` común: anillo de 2 px con `outline-offset: 2px`, color `var(--color-focus)` en superficies del tema y `var(--ink)` dentro de la escena. Revisar `WeatherScene.tsx` y las ilustraciones para cumplir T044 (`focusable="false"` y roles). Deben pasar T042, T043 y T044
+- [X] T046 [US3] Corregir las infracciones que reporte T040 en los componentes afectados (`frontend/src/components/*.tsx`, `frontend/src/app/page.tsx`), sin cambiar comportamiento ni textos salvo en `es.json`. Ajustar valores de `themeTokens`/`globals.css` si hace falta y mantener T008 y T017 en verde. Debe pasar T040
+- [X] T047 [US3] Verificar la regla global de movimiento reducido y el uso de `motion-safe:` en las ilustraciones de `frontend/src/components/illustrations/` y en el fundido de `WeatherScene.tsx`. Revisar también las transiciones de los componentes rediseñados en US2. Ajustar si algún elemento sigue animado. Debe pasar T041
 
 **Checkpoint**: las tres historias funcionan juntas y por separado.
 
@@ -358,23 +364,23 @@ description: "Task list for feature 003-weather-visual-ui"
 
 **Purpose**: documentación, presupuestos de rendimiento y validación final.
 
-- [ ] T048 [P] Actualizar `frontend/README.md`:
+- [X] T048 [P] Actualizar `frontend/README.md`:
   - escena y presentaciones (17), temas claro y oscuro, movimiento reducido;
   - fuente Bricolage Grotesque con su licencia OFL en `src/app/fonts/OFL.txt`;
   - auditoría con axe y cómo ver cada condición con el backend simulado;
   - "Verificado durante la implementación" con los puntos pendientes del plan (fuente local con dos `unicode-range`, `motion-safe:` y `--animate-*` en Tailwind v4, resultados `incomplete` de axe).
-- [ ] T049 [P] Actualizar `backend/README.md`:
+- [X] T049 [P] Actualizar `backend/README.md`:
   - campos `condition` e `isDay`;
   - reparto de códigos WMO (enlace a research R3);
   - comportamiento con códigos desconocidos;
   - nombre y tipo generados por openapi-generator para el enum.
-- [ ] T050 [P] Actualizar `CLAUDE.md`, sección "Arquitectura", con una línea sobre la condición (clasificación WMO en el dominio, `condition`/`isDay` opcionales) y la presentación (paletas en `frontend/src/lib/weather-presentation.ts` como fuente única, probadas por contraste). Añadir a "Avisos" que la fuente es local porque `next/font/google` necesita red al compilar
-- [ ] T051 Medir los presupuestos de research R12 con `npm run build` en `frontend/`:
+- [X] T050 [P] Actualizar `CLAUDE.md`, sección "Arquitectura", con una línea sobre la condición (clasificación WMO en el dominio, `condition`/`isDay` opcionales) y la presentación (paletas en `frontend/src/lib/weather-presentation.ts` como fuente única, probadas por contraste). Añadir a "Avisos" que la fuente es local porque `next/font/google` necesita red al compilar
+- [X] T051 Medir los presupuestos de research R12 con `npm run build` en `frontend/`:
   - suma de `.next/static/media/*.woff2` ≤ 64 KB;
   - JS de la página principal ≤ 20 KB gzip por encima de `master` (comparar con un build de `master` en un worktree temporal).
 
   Si se supera el segundo, dividir las ilustraciones con `next/dynamic` en `frontend/src/components/WeatherScene.tsx` (plan, "Decisiones abiertas"). Anotar las cifras en `frontend/README.md`. Además, medir SC-005 a mano como indica `quickstart.md` §4: con *Fast 4G* en DevTools, elegir 10 ciudades y anotar el tiempo hasta ver la escena completa. Ninguna medición debe pasar de 3 s
-- [ ] T052 Comprobar que `contract/openapi.yaml` y `specs/003-weather-visual-ui/contracts/openapi.yaml` son idénticos (`diff`). Ejecutar `make test` y `npm run lint` en `frontend/`; todo en verde
+- [X] T052 Comprobar que `contract/openapi.yaml` y `specs/003-weather-visual-ui/contracts/openapi.yaml` son idénticos (`diff`). Ejecutar `make test` y `npm run lint` en `frontend/`; todo en verde
 - [ ] T053 Ejecutar la prueba manual de `specs/003-weather-visual-ui/quickstart.md` §2 (pasos 1 a 11) con `make up` y anotar cualquier desvío. Programar la prueba con usuarios de §3 (SC-001) y registrar el resultado, sin datos personales, en `specs/003-weather-visual-ui/checklists/user-test.md`
 
 ---

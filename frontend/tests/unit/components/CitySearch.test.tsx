@@ -252,4 +252,34 @@ describe("CitySearch", () => {
 
     expect(onTextChange.mock.calls.map(([text]) => text)).toEqual(["r", "ro", "ros"]);
   });
+
+  describe("estados (003, FR-015, FR-016)", () => {
+    it("la carga y el resultado aparecen en el mismo lugar, debajo del campo", async () => {
+      let resolve!: (response: Response) => void;
+      fetchMock.mockImplementation(() => new Promise<Response>((r) => (resolve = r)));
+      render(<CitySearch onSelect={() => undefined} />);
+
+      type("cor");
+      const slot = screen.getByTestId("search-results");
+      expect(slot.contains(screen.getByRole("status"))).toBe(true);
+      expect(screen.getByRole("status").textContent).toContain(t("search.loading"));
+
+      resolve(jsonResponse({ items: [cordoba, sanJuan], hasMore: false }));
+      await settle();
+      expect(slot.contains(screen.getByRole("list"))).toBe(true);
+    });
+
+    it("Sin resultados lleva su propio icono y no es un estado de carga ni un error", async () => {
+      fetchMock.mockImplementation(async () => jsonResponse({ items: [], hasMore: false }));
+      render(<CitySearch onSelect={() => undefined} />);
+
+      type("xyzqwv");
+      await settle();
+
+      const empty = screen.getByText(t("search.noResults")).closest("[data-state]");
+      expect(empty?.getAttribute("data-state")).toBe("empty");
+      expect(empty?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
 });

@@ -42,4 +42,11 @@ describe("LocateButton", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
   });
+
+  it("lleva un icono decorativo y conserva su nombre (003)", () => {
+    render(<LocateButton busy={false} onLocate={() => undefined} />);
+
+    const button = screen.getByRole("button", { name: t("location.use") });
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
 });

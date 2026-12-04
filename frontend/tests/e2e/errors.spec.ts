@@ -36,7 +36,8 @@ test("los datos que el proveedor no informa se muestran como -", async ({ page }
   const card = page.getByRole("region", { name: "Ushuaia" });
   await expect(card).toContainText("4,2 °C");
   await expect(card).toContainText("0 km/h");
-  await expect(card.getByText("-", { exact: true })).toHaveCount(2);
+  // Solo la lista de datos: desde 003 la condición ausente también se muestra como "-" (FR-008).
+  await expect(card.locator("dl").getByText("-", { exact: true })).toHaveCount(2);
   await expect(page.getByText("Datos desactualizados")).toHaveCount(0);
 });
 

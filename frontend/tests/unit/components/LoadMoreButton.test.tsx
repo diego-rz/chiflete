@@ -30,4 +30,11 @@ describe("LoadMoreButton", () => {
     expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("lleva un icono decorativo y conserva su nombre (003)", () => {
+    render(<LoadMoreButton onClick={() => undefined} loading={false} failed={false} />);
+
+    const button = screen.getByRole("button", { name: t("search.loadMore") });
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
 });

@@ -13,16 +13,17 @@ import ar.chiflete.weather.domain.WeatherObservation;
 
 /**
  * Clima actual con la Forecast API de Open-Meteo (research R3). Las unidades por defecto del
- * proveedor ya son métricas; la hora llega en segundos UTC ({@code timeformat=unixtime}).
+ * proveedor ya son métricas; la hora llega en segundos UTC ({@code timeformat=unixtime}). La misma
+ * consulta trae el código WMO y el día/noche, que se entregan sin clasificar (003, research R1).
  */
 public class OpenMeteoWeatherProvider implements WeatherProvider {
 
     static final String FORECAST_URI = "/v1/forecast?latitude={latitude}&longitude={longitude}"
             + "&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,"
-            + "relative_humidity_2m,pressure_msl,visibility&timeformat=unixtime&timezone=GMT";
+            + "relative_humidity_2m,pressure_msl,visibility,weather_code,is_day&timeformat=unixtime&timezone=GMT";
 
     private static final WeatherObservation NO_DATA =
-            new WeatherObservation(null, null, null, null, null, null, null, null);
+            new WeatherObservation(null, null, null, null, null, null, null, null, null, null);
 
     private final RestClient client;
 
@@ -48,7 +49,9 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
                 c.windDirection(),
                 c.relativeHumidity(),
                 c.pressure(),
-                c.visibility());
+                c.visibility(),
+                c.weatherCode(),
+                c.isDay());
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -64,6 +67,8 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             @JsonProperty("wind_direction_10m") Integer windDirection,
             @JsonProperty("relative_humidity_2m") Integer relativeHumidity,
             @JsonProperty("pressure_msl") Double pressure,
-            Double visibility) {
+            Double visibility,
+            @JsonProperty("weather_code") Integer weatherCode,
+            @JsonProperty("is_day") Integer isDay) {
     }
 }

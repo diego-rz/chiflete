@@ -27,4 +27,11 @@ describe("LocationMessage", () => {
     expect(message.textContent).toBe(t("location.noCity"));
     expect(message.textContent).toContain("escribiendo");
   });
+
+  it("lleva un icono de aviso decorativo junto al texto (003, FR-015)", () => {
+    const { container } = render(<LocationMessage kind="denied" />);
+
+    expect(screen.getByRole("status").textContent).toBe(t("location.denied"));
+    expect(container.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
 });

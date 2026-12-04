@@ -1,24 +1,172 @@
 @import "tailwindcss";
 
+/*
+ * Temas claro y oscuro según la preferencia del sistema (003, FR-018, research R7). Los valores
+ * se repiten en src/lib/weather-presentation.ts (themeTokens); una prueba comprueba que coinciden
+ * y que cumplen el contraste WCAG 2.2 AA.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --background: #e6ecf0;
+  --surface: #f7f9fa;
+  --ink: #0f2433;
+  --muted: #44576a;
+  --border: #728494;
+  --accent: #1b64a3;
+  --warning: #7a4f00;
+  --error: #a3221b;
+  --focus: #1b64a3;
+  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #121c26;
+    --surface: #1b2733;
+    --ink: #e3eaef;
+    --muted: #a7b6c3;
+    --border: #6b8193;
+    --accent: #7ab8ec;
+    --warning: #f0c36a;
+    --error: #ff9b8f;
+    --focus: #7ab8ec;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-focus: var(--focus);
+  --font-sans: var(--font-latin), var(--font-latin-ext), system-ui, sans-serif;
+}
+
+/*
+ * Animaciones de las ilustraciones (003, FR-013, research R5). Solo transform y opacity; se
+ * aplican con la variante motion-safe: y la regla de movimiento reducido las anula.
+ */
+@theme {
+  --animate-drift: drift 24s ease-in-out infinite;
+  --animate-drift-slow: drift 32s ease-in-out infinite;
+  --animate-fog: fog 24s ease-in-out infinite alternate;
+  --animate-fall: fall 1.1s linear infinite;
+  --animate-fall-slow: fall 1.6s linear infinite;
+  --animate-snow: snow 7s linear infinite;
+  --animate-twinkle: twinkle 5s ease-in-out infinite alternate;
+  --animate-spin-slow: spin 60s linear infinite;
+  --animate-lightning: lightning 6s linear infinite;
+  --animate-fade-in: fade-in 400ms ease-out both;
+
+  @keyframes drift {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(14px);
+    }
+  }
+  @keyframes fog {
+    from {
+      transform: translateX(-12px);
+    }
+    to {
+      transform: translateX(12px);
+    }
+  }
+  @keyframes fall {
+    0% {
+      transform: translateY(-10px);
+      opacity: 0;
+    }
+    20%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(22px);
+      opacity: 0;
+    }
+  }
+  @keyframes snow {
+    0% {
+      transform: translate(-4px, -10px);
+      opacity: 0;
+    }
+    15%,
+    85% {
+      opacity: 1;
+    }
+    50% {
+      transform: translate(4px, 8px);
+    }
+    100% {
+      transform: translate(-2px, 28px);
+      opacity: 0;
+    }
+  }
+  @keyframes twinkle {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.5;
+    }
+  }
+  /* Un único destello que aparece y se desvanece en 300 ms cada 6 s (WCAG 2.3.1). */
+  @keyframes lightning {
+    0%,
+    90%,
+    100% {
+      opacity: 0;
+    }
+    92.5% {
+      opacity: 0.9;
+    }
+    95% {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 }
 
 body {
   background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+/*
+ * Foco visible sobre cualquier fondo (003, FR-024): 2 px con separación. Fuera de la escena usa
+ * el color de foco del tema; dentro, la tinta de la escena (contraste ≥ 3:1 verificado en
+ * weather-presentation.test.ts).
+ */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-condition] :focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Movimiento reducido (FR-023, research R5): nada se anima ni hace transiciones. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

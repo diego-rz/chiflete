@@ -11,7 +11,14 @@ dato.
   build con `openapi-generator-maven-plugin` 7.26.0 (en `target/generated-sources`; no se editan).
 - **Arquitectura**: hexagonal en paquetes, protegida por `HexagonalArchitectureTest`. Ver
   [ADR 0001](../docs/adr/0001-arquitectura-inicial.md) y
-  [ADR 0002](../docs/adr/0002-geocodificacion-inversa-geonames.md) (GeoNames).
+  [ADR 0002](../docs/adr/0002-geocodificacion-inversa-geonames.md) (GeoNames) y
+  [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md) (condición meteorológica).
+- **Condición y día/noche (003)**: la consulta de clima pide además `weather_code` e `is_day`. El
+  adaptador los entrega sin clasificar. `WeatherCondition.fromWmoCode` (dominio) agrupa los
+  códigos WMO en 8 categorías (reparto en
+  [research R3](../specs/003-weather-visual-ui/research.md)). Un código desconocido o ausente, o
+  un `is_day` distinto de 0/1, se omite de la respuesta (`condition` e `isDay` son opcionales en
+  el contrato 1.2.0).
 
 ```text
 ar.chiflete.weather
@@ -148,3 +155,11 @@ Resultado de los puntos "pendientes de verificar" del plan de 002 (2026-11-22):
 | Errores de GeoNames | Cupo agotado (`18`) y radio excesivo (`24`) llegan con HTTP 200; usuario inválido (`10`), con 401. El adaptador usa `exchange(...)` para leer el cuerpo con cualquier estado. |
 | Open-Meteo `/v1/get` con un id inexistente | `400` con `{"reason":"Location ID not found.","error":true}`; se trata como "ninguna ciudad". |
 | Latencia desde el despliegue real | Pendiente: solo se midió desde la máquina de desarrollo (GeoNames ~0,8 s y `/v1/get` ~1,1 s sin conexión reutilizada). |
+
+Resultado de los puntos "pendientes de verificar" del plan de 003 (2026-11-30):
+
+| Punto | Resultado |
+|-------|-----------|
+| Enum referenciado y booleano opcional en openapi-generator 7.26.0 | Genera `ar.chiflete.weather.adapter.in.web.model.WeatherCondition` (con `fromValue`) y en `CurrentWeather` los setters `setCondition(WeatherCondition)` y `setIsDay(Boolean)`, ambos `@Nullable`. |
+| `weather_code` e `is_day` en la misma consulta | Comprobado contra Open-Meteo real: `current_units` los informa como `"wmo code"` y `""`; `is_day` vale 1 o 0 según la posición del sol en la ciudad. |
+| Compilación incremental tras cambiar un record | `./mvnw verify` dejó clases desactualizadas (`NoClassDefFoundError: NoCityFoundException` al cargar el contexto web). Con `./mvnw clean verify` pasa. Si aparece un error así sin cambios relacionados, compilar desde limpio. |

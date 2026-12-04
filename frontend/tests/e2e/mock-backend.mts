@@ -11,6 +11,7 @@ import type { components } from "../../src/lib/api-types";
 type City = components["schemas"]["City"];
 type CitySearchPage = components["schemas"]["CitySearchPage"];
 type CurrentWeather = components["schemas"]["CurrentWeather"];
+type WeatherCondition = components["schemas"]["WeatherCondition"];
 type NearestCity = components["schemas"]["NearestCity"];
 type UserLocation = components["schemas"]["UserLocation"];
 type ErrorBody = components["schemas"]["Error"];
@@ -39,6 +40,13 @@ const cities = [
   // Casos de US3: datos parciales y observación desactualizada.
   { id: 3833367, name: "Ushuaia", province: "Tierra del Fuego", country: "Argentina", latitude: -54.8, longitude: -68.3 },
   { id: 6255152, name: "Vostok", country: "Antártida", latitude: -78.46, longitude: 106.84 },
+  // 003: ciudades con cada condición (ninguna empieza por "San" ni "Cor").
+  { id: 3844421, name: "Mendoza", province: "Provincia de Mendoza", country: "Argentina", latitude: -32.89084, longitude: -68.82717 },
+  { id: 3838233, name: "Salta", province: "Provincia de Salta", country: "Argentina", latitude: -24.7859, longitude: -65.41166 },
+  { id: 3843123, name: "Neuquén", province: "Provincia del Neuquén", country: "Argentina", latitude: -38.95161, longitude: -68.0591 },
+  { id: 3936456, name: "Lima", province: "Lima", country: "Perú", latitude: -12.04318, longitude: -77.02824 },
+  { id: 3432043, name: "La Plata", province: "Provincia de Buenos Aires", country: "Argentina", latitude: -34.92145, longitude: -57.95453 },
+  { id: 3429886, name: "Posadas", province: "Provincia de Misiones", country: "Argentina", latitude: -27.36708, longitude: -55.89608 },
   // Nombres largos para comprobar que se ajustan a 320 px sin scroll horizontal.
   {
     id: 2644418,
@@ -64,6 +72,8 @@ const weatherByCityId = new Map<number, CurrentWeather>([
       relativeHumidity: 69,
       pressure: 1010.9,
       visibility: 49.26,
+      condition: "CLEAR",
+      isDay: false,
     } satisfies CurrentWeather,
   ],
   [
@@ -79,6 +89,8 @@ const weatherByCityId = new Map<number, CurrentWeather>([
       relativeHumidity: 81,
       pressure: 1005.2,
       visibility: 12,
+      condition: "RAIN",
+      isDay: false,
     } satisfies CurrentWeather,
   ],
   [
@@ -107,9 +119,36 @@ const weatherByCityId = new Map<number, CurrentWeather>([
       relativeHumidity: 60,
       pressure: 1002.4,
       visibility: 10,
+      condition: "SNOW",
+      isDay: true,
     } satisfies CurrentWeather,
   ],
+  // 003: una ciudad por condición (Ushuaia queda sin condición y Salta sin isDay).
+  [3844421, conditionWeather("CLEAR", true)],
+  [3838233, conditionWeather("PARTLY_CLOUDY")],
+  [3843123, conditionWeather("CLOUDY", true)],
+  [3936456, conditionWeather("FOG", true)],
+  [3432043, conditionWeather("DRIZZLE", true)],
+  [3429886, conditionWeather("THUNDERSTORM", false)],
 ]);
+
+/** Clima completo con la condición indicada; sin `isDay` si no se indica (003). */
+function conditionWeather(condition: WeatherCondition, isDay?: boolean): CurrentWeather {
+  const weather: CurrentWeather = {
+    measurementSystem: "METRIC",
+    observedAt: "2026-11-01T02:00:00Z",
+    stale: false,
+    temperature: 22.4,
+    precipitation: 0.4,
+    windSpeed: 9.7,
+    windDirection: 140,
+    relativeHumidity: 64,
+    pressure: 1012.3,
+    visibility: 24,
+    condition,
+  };
+  return isDay === undefined ? weather : { ...weather, isDay };
+}
 
 /** Las búsquedas que empiezan por "error" simulan un proveedor caído. */
 const providerDown = { code: "PROVIDER_UNAVAILABLE" } satisfies components["schemas"]["Error"];

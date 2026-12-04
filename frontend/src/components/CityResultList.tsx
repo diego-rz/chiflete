@@ -29,8 +29,8 @@ export function CityResultList({
   loadMoreFailed = false,
 }: Props) {
   return (
-    <div className="rounded-lg border border-neutral-200 dark:border-neutral-800">
-      <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+    <div className="rounded-md border border-border bg-surface">
+      <ul className="divide-y divide-border">
         {items.map((city) => {
           const region = cityRegion(city);
           return (
@@ -38,12 +38,10 @@ export function CityResultList({
               <button
                 type="button"
                 onClick={() => onSelect(city)}
-                className="block min-h-11 min-w-11 w-full px-4 py-2 text-left hover:bg-neutral-100 focus-visible:bg-neutral-100 dark:hover:bg-neutral-900 dark:focus-visible:bg-neutral-900"
+                className="block min-h-11 min-w-11 w-full px-4 py-2 text-left hover:bg-background focus-visible:bg-background"
               >
-                <span className="block text-lg break-words">{city.name}</span>
-                {region !== "" && (
-                  <span className="block text-sm break-words text-neutral-600 dark:text-neutral-400">{region}</span>
-                )}
+                <span className="block text-lg font-semibold break-words">{city.name}</span>
+                {region !== "" && <span className="block text-sm break-words text-muted">{region}</span>}
               </button>
             </li>
           );

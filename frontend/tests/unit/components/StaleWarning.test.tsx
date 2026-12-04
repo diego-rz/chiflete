@@ -9,4 +9,11 @@ describe("StaleWarning", () => {
 
     expect(screen.getByRole("status").textContent).toBe(t("weather.stale"));
   });
+
+  it("lleva un icono de aviso decorativo y sigue siendo un estado (003, FR-015)", () => {
+    const { container } = render(<StaleWarning />);
+
+    expect(screen.getByRole("status").textContent).toBe(t("weather.stale"));
+    expect(container.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
 });

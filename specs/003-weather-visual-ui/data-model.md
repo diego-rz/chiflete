@@ -121,6 +121,13 @@ Lo que la escena necesita para una variante:
 | `Icon`, `Illustration` | Componentes SVG de la variante (research R4) |
 | `palette` | `ScenePalette` (o `dim(palette)` si `stale`) |
 
+> **Nota de implementación**: no existe un objeto `ConditionPresentation` en el código. La paleta
+> se aplica con `sceneVariables(variant, stale)` de `src/lib/weather-presentation.ts`, que
+> devuelve las variables CSS de la escena (sin parámetro de tema: la escena neutral hereda las
+> del tema). Las claves `nameKey`, `daylightKey` e `iconLabelKey` se derivan de la variante en
+> `WeatherScene.tsx` y `ConditionIcon.tsx`, y los componentes SVG se eligen en
+> `components/illustrations/`. Ver la desviación anotada en T027 de `tasks.md`.
+
 En la variante neutral el nombre visible es `weather.missing` ("-") cuando hay datos de clima sin
 condición (FR-008); en la pantalla inicial, cargando y con error no se muestra nombre de
 condición.
