@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingIcon, LocationIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
 import { useGeolocationAvailable } from "@/lib/geolocation";
 
@@ -22,12 +23,14 @@ export function LocateButton({ busy, onLocate }: Props) {
         type="button"
         onClick={onLocate}
         disabled={busy}
-        className="min-h-11 min-w-11 w-full rounded-lg border border-neutral-300 px-4 font-medium hover:bg-neutral-100 disabled:cursor-wait disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-900"
+        className="inline-flex min-h-11 min-w-11 w-full items-center justify-center gap-2 rounded-md border border-border bg-surface px-4 font-semibold text-ink hover:border-accent disabled:cursor-wait disabled:opacity-70"
       >
+        <LocationIcon className="size-5 text-accent" />
         {t("location.use")}
       </button>
       {busy && (
-        <p role="status" className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p role="status" className="flex items-center gap-2 text-sm text-muted">
+          <LoadingIcon className="size-4" />
           {t("location.locating")}
         </p>
       )}

@@ -1,3 +1,4 @@
+import { WarningIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
 
 interface Props {
@@ -16,7 +17,8 @@ const MESSAGES = {
  */
 export function LocationMessage({ kind }: Props) {
   return (
-    <p role="status" className="rounded-lg border border-neutral-200 px-4 py-3 text-sm text-neutral-700 dark:border-neutral-800 dark:text-neutral-300">
+    <p role="status" className="flex items-start gap-3 rounded-md border border-warning bg-surface px-4 py-3 text-sm text-ink">
+      <WarningIcon className="mt-0.5 size-5 text-warning" />
       {t(MESSAGES[kind])}
     </p>
   );

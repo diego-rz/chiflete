@@ -12,7 +12,8 @@ describe("CityResultList", () => {
     expect(name.className).toContain("text-lg");
     const secondary = screen.getByText(`Provincia de Córdoba${t("list.separator")}Argentina`);
     expect(secondary.className).toContain("text-sm");
-    expect(secondary.className).toMatch(/text-neutral-(500|600)/);
+    // 003: el color secundario es el token de tema text-muted (contraste verificado en weather-presentation.test.ts).
+    expect(secondary.className).toContain("text-muted");
   });
 
   it("sin provincia muestra solo el país, sin separador sobrante", () => {

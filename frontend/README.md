@@ -22,6 +22,62 @@ Componentes en `src/components/`: `CitySearch` (cuadro, búsqueda desde 3 caract
 5), `CityResultList` y `LoadMoreButton`, `CurrentWeatherCard`, `ErrorMessage` y `StaleWarning`.
 `src/lib/use-latest-request.ts` descarta las respuestas fuera de orden.
 
+## Presentación del tiempo (003)
+
+Ver [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md).
+
+- **Escena**: `WeatherScene` es la `section` del clima. Arriba está el cielo, con la ilustración
+  en su propia franja; luego el nombre de la condición (el titular), "De día"/"De noche", el
+  icono, la temperatura y la ciudad. Tras el horizonte está el "suelo" con los demás datos de
+  `CurrentWeatherCard`. Ningún texto se dibuja sobre la ilustración, así que el contraste no
+  depende del fotograma de la animación. Expone `data-condition`, `data-daylight` y `data-stale`.
+- **17 presentaciones**: 8 categorías × día/noche (`condition` e `isDay` del contrato) y una
+  neutral. La neutral se usa sin ciudad, al cargar, con error y cuando el backend no informa la
+  condición (entonces el nombre es "-"). Sin `isDay` se usa la variante de día. Con datos
+  desactualizados la paleta se desatura al 70 % (conservando la luminancia) y la ilustración
+  queda en grises y sin movimiento.
+- **Paleta**: `src/lib/weather-presentation.ts` es la fuente única de los colores de la escena
+  (`palettes`, `dim`) y de los temas (`themeTokens`). La escena los aplica como variables CSS
+  (`--sky-from`, `--sky-to`, `--ground`, `--ink`). `weather-presentation.test.ts` verifica:
+  - contraste ≥ 4,5:1 del texto en todas las paletas, también atenuadas, y en ambos temas;
+  - contraste ≥ 3:1 del foco;
+  - que `themeTokens` coincide con las variables de `src/app/globals.css`.
+- **Temas**: claro y oscuro según `prefers-color-scheme`, con variables CSS en `globals.css`
+  expuestas a Tailwind (`bg-surface`, `text-muted`, `text-error`…). Cambian sin recargar. La
+  escena con condición no depende del tema; la neutral usa el fondo del tema.
+- **Iconos e ilustraciones**: SVG propios en JSX (`ConditionIcon`, `components/illustrations/`,
+  `components/icons/`), sin dependencias ni peticiones a terceros. Las ilustraciones son
+  decorativas (`aria-hidden`); los iconos de condición llevan `aria-label` del catálogo.
+- **Movimiento**: `@keyframes` en `globals.css` (`--animate-*`) aplicados con `motion-safe:` y
+  solo sobre `transform` y `opacity`. El relámpago aparece y se desvanece una vez cada 6 s. Con
+  `prefers-reduced-motion: reduce`, una regla global anula toda animación y transición.
+- **Tipografía**: Bricolage Grotesque, variable, con licencia SIL OFL 1.1
+  ([`src/app/fonts/OFL.txt`](src/app/fonts/OFL.txt)). Se carga con `next/font/local`
+  (`src/app/fonts.ts`) y se sirve desde la propia aplicación. Hay dos subconjuntos: latin, que
+  se precarga, y latin-ext, que solo se descarga si hacen falta sus caracteres.
+- **Peso** (medido el 2026-11-30 con `npm run build`): fuentes 60 KB en total; JavaScript
+  gzip +4,7 KB respecto de `master` (presupuesto: 20 KB), así que no hace falta dividir las
+  ilustraciones con `next/dynamic`.
+- **Tiempo hasta ver el clima** (SC-005, 2026-11-30): con red limitada al perfil *Fast 4G* de
+  DevTools y caché desactivada, contra el servidor standalone y el backend simulado. En 10
+  ciudades, desde el clic en el resultado hasta ver la escena completa, el máximo fue 247 ms. No
+  incluye la latencia de Open-Meteo, que desde la máquina de desarrollo ronda 1 s.
+- **Ver cada condición sin depender del tiempo real**: con el backend simulado
+  (`node tests/e2e/mock-backend.mts 4010` y `BACKEND_URL=http://localhost:4010 npm run dev`):
+
+  | Ciudad | Condición |
+  |--------|-----------|
+  | Mendoza | despejado de día |
+  | Córdoba | despejado de noche |
+  | Salta | parcialmente nublado, sin `isDay` |
+  | Neuquén | nublado |
+  | Lima | niebla |
+  | La Plata | llovizna |
+  | Rosario | lluvia de noche |
+  | Vostok | nieve, desactualizado |
+  | Posadas | tormenta de noche |
+  | Ushuaia | sin condición |
+
 ## Clima en mi ubicación (002)
 
 - `LocateButton` ("Usar mi ubicación") pide la ubicación **solo al pulsarlo**, nunca al abrir la
@@ -90,6 +146,13 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
   `tests/e2e/mobile.ts` que no hay scroll horizontal y que todo elemento interactivo mide al
   menos 44 × 44 px. Las respuestas simuladas se tipan con los
   tipos del contrato (`satisfies`), así que `tsc` falla si dejan de cumplirlo.
+- Accesibilidad (003): `tests/e2e/accessibility.spec.ts` audita con axe
+  (`@axe-core/playwright`, solo de pruebas) todos los estados en tema claro y oscuro, con las
+  etiquetas `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` y `wcag22aa`, y exige cero infracciones.
+  `keyboard.spec.ts` comprueba el orden del tabulador y el foco visible, y `condition.spec.ts`
+  el movimiento reducido.
+- `tests/e2e/assets.spec.ts` comprueba que la fuente es la local y que ninguna petición sale del
+  origen de la aplicación (FR-028).
 - La geolocalización se simula con `context.grantPermissions(["geolocation"])` y
   `context.setGeolocation(...)`; los errores, sustituyendo `navigator.geolocation` con
   `addInitScript` (`tests/e2e/location*.spec.ts`).
@@ -121,3 +184,16 @@ Resultado de los puntos "pendientes de verificar" del plan de 002 (2026-11-22):
 | `maximumAge` | Con `60000` el navegador devolvía la posición anterior durante un minuto: reintentar o moverse no cambiaba la ubicación. Se usa `0`. |
 | Sin geolocalización | En Chromium la propiedad vive en `Navigator.prototype`; la E2E la borra de ahí para simular un navegador sin soporte. |
 | Nombre de la función del clic | ESLint (`react-hooks/rules-of-hooks`) trata como hook cualquier función que empiece por `use`; el manejador se llama `locateUser`. |
+
+Resultado de los puntos "pendientes de verificar" del plan de 003 (2026-11-30):
+
+| Punto | Resultado |
+|-------|-----------|
+| `next/font/local` con dos subconjuntos | `src` solo admite `path`, `weight` y `style` por archivo, y `declarations` se aplica a todas las `@font-face`, así que un `unicode-range` por archivo no es posible en una sola llamada. Se usan dos instancias (`--font-latin` y `--font-latin-ext`, la segunda con `preload: false`), combinadas en `--font-sans`. El build no necesita red. |
+| `motion-safe:` y `@theme { --animate-*; @keyframes }` con `@tailwindcss/turbopack` | Funcionan: las utilidades `motion-safe:animate-*` se generan desde las clases escritas completas en el código (`illustrations/parts.tsx`). |
+| Variables CSS en `style` | `CSSProperties` no admite `--*`: se amplía en `src/types/css-variables.d.ts` en lugar de forzar el tipo. |
+| Variable del tema y de la escena con el mismo nombre | `--ink: var(--ink)` es una referencia circular y anula la variable. La escena neutral no la declara y hereda la del tema. |
+| axe con degradados | axe no marca infracciones de contraste sobre los degradados de la escena (no los evalúa); ese contraste lo cubre `weather-presentation.test.ts`. |
+| `role="alert"` de Next | Next añade `#__next-route-announcer__` con `role="alert"`; las E2E filtran por texto al buscar "Error interno". |
+| `preserveAspectRatio` de las ilustraciones | El plan pedía `xMidYMax slice`; con la franja de alto fijo (144 px) recorta por arriba el sol, la luna y las nubes a más de 320 px de ancho (a 576 px solo queda visible el 55 % inferior). Se usa `xMidYMid meet`: a 320 px es idéntico y a más ancho la ilustración se ve entera, centrada sobre el degradado del cielo. |
+| Playwright reutiliza un servidor en el puerto 3100 | Fuera de CI, `reuseExistingServer` usa cualquier servidor que ya escuche en el puerto, aunque sea de un build anterior. Si las E2E no reflejan los cambios, comprobar que no queda un `server.js` levantado a mano. |

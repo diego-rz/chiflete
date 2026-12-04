@@ -24,6 +24,7 @@ import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.CurrentWeather;
 import ar.chiflete.weather.domain.MeasurementSystem;
+import ar.chiflete.weather.domain.WeatherCondition;
 
 /** El endpoint de clima cumple contract/openapi.yaml (Principio II). */
 @WebMvcTest(CitiesController.class)
@@ -46,7 +47,7 @@ class CurrentWeatherContractTest {
         given(getCurrentWeather.current(-31.4135, -64.18105)).willReturn(new CurrentWeather(
                 MeasurementSystem.METRIC, Optional.of(Instant.parse("2026-11-01T02:00:00Z")), false,
                 Optional.of(20.8), Optional.of(0.0), Optional.of(3.6), Optional.of(198), Optional.of(69),
-                Optional.of(1010.9), Optional.of(49.26)));
+                Optional.of(1010.9), Optional.of(49.26), Optional.empty(), Optional.empty()));
 
         mvc.perform(get("/api/v1/current-weather").param("latitude", "-31.4135").param("longitude", "-64.18105"))
                 .andExpect(status().isOk())
@@ -62,7 +63,8 @@ class CurrentWeatherContractTest {
     void missingValuesAreOmittedNotNull() throws Exception {
         given(getCurrentWeather.current(anyDouble(), anyDouble())).willReturn(new CurrentWeather(
                 MeasurementSystem.METRIC, Optional.empty(), false, Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty()));
 
         mvc.perform(get("/api/v1/current-weather").param("latitude", "0").param("longitude", "0"))
                 .andExpect(status().isOk())
@@ -76,7 +78,7 @@ class CurrentWeatherContractTest {
         given(getCurrentWeather.current(anyDouble(), anyDouble())).willReturn(new CurrentWeather(
                 MeasurementSystem.METRIC, Optional.of(Instant.parse("2026-10-31T21:00:00Z")), true,
                 Optional.of(18.1), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty()));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
 
         mvc.perform(get("/api/v1/current-weather").param("latitude", "0").param("longitude", "0"))
                 .andExpect(status().isOk())
@@ -84,6 +86,36 @@ class CurrentWeatherContractTest {
                 .andExpect(content().json(
                         "{\"measurementSystem\":\"METRIC\",\"observedAt\":\"2026-10-31T21:00:00Z\",\"stale\":true,\"temperature\":18.1}",
                         true));
+    }
+
+    @Test
+    void conditionAndIsDayAreSentWhenKnown() throws Exception {
+        given(getCurrentWeather.current(anyDouble(), anyDouble())).willReturn(new CurrentWeather(
+                MeasurementSystem.METRIC, Optional.of(Instant.parse("2026-11-30T21:15:00Z")), false,
+                Optional.of(18.5), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of(WeatherCondition.CLEAR), Optional.of(false)));
+
+        mvc.perform(get("/api/v1/current-weather").param("latitude", "0").param("longitude", "0"))
+                .andExpect(status().isOk())
+                .andExpect(openApi().isValid(CitiesContractTest.CONTRACT))
+                .andExpect(content().json("""
+                        {"measurementSystem":"METRIC","observedAt":"2026-11-30T21:15:00Z","stale":false,
+                         "temperature":18.5,"condition":"CLEAR","isDay":false}
+                        """, true));
+    }
+
+    @Test
+    void unknownConditionIsOmittedButIsDayIsKept() throws Exception {
+        given(getCurrentWeather.current(anyDouble(), anyDouble())).willReturn(new CurrentWeather(
+                MeasurementSystem.METRIC, Optional.empty(), false, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.of(true)));
+
+        mvc.perform(get("/api/v1/current-weather").param("latitude", "0").param("longitude", "0"))
+                .andExpect(status().isOk())
+                .andExpect(openApi().isValid(CitiesContractTest.CONTRACT))
+                .andExpect(content().json("{\"measurementSystem\":\"METRIC\",\"stale\":false,\"isDay\":true}", true))
+                .andExpect(jsonPath("$.condition").doesNotExist());
     }
 
     @Test

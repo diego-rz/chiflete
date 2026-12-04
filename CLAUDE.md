@@ -37,6 +37,12 @@ tasks → implement). Cada funcionalidad tiene una rama `NNN-nombre` y su carpet
 `quickstart.md` y una copia del contrato en `contracts/`. Los commits citan la funcionalidad y la
 fase o historia de usuario, p. ej. `feat: load more search results (001, US2)`.
 
+El flujo completo puede dirigirlo el agente `coordinator` (`claude --agent coordinator`), que no
+edita archivos y delega en `planner`, `spec-reviewer`, `implementer` y
+`code-reviewer` (`.claude/agents/`). Pide aprobación tras la especificación, tras plan y tareas, y
+al final; implementa por fase con revisión y commit de cada una, nunca hace push y escala al usuario
+tras 2 rondas de corrección fallidas.
+
 ## Comandos
 
 Desde la raíz:
@@ -110,6 +116,11 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `metrics`.
 - **Datos ausentes**: el backend los omite (Jackson `non_null`, nunca `null`); el frontend los
   muestra como "-". Observaciones de más de 2 h se marcan como desactualizadas.
+- **Condición (003, `docs/adr/0003-presentacion-de-la-condicion.md`)**: el dominio clasifica el
+  código WMO de Open-Meteo en 8 categorías (`WeatherCondition`); `condition` e `isDay` son
+  opcionales en `CurrentWeather`. En el frontend, `WeatherScene` presenta cada variante.
+  `src/lib/weather-presentation.ts` es la fuente única de las paletas y de los colores de los
+  temas, y su prueba verifica el contraste WCAG AA y que coinciden con `globals.css`.
 
 ## Pruebas
 
@@ -130,3 +141,7 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   READMEs de cada componente tienen una sección "Verificado durante la implementación" con otras
   particularidades de versiones.
 - TypeScript `strict` es obligatorio; prohibido desactivarlo o evadir el sistema de tipos.
+- **Fuentes locales**: la tipografía se carga con `next/font/local` desde `frontend/src/app/fonts/`.
+  `next/font/google` descarga al compilar y el build de las E2E no puede usar la red.
+- **Servidor reutilizado en las E2E**: fuera de CI, Playwright reutiliza cualquier servidor en el
+  puerto 3100. Si las E2E no reflejan los cambios, comprobar que no queda un `server.js` a mano.

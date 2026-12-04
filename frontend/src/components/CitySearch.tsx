@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { CityResultList } from "@/components/CityResultList";
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { EmptyIcon, LoadingIcon, SearchIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
 import type { components } from "@/lib/api-types";
 import { useLatestRequest } from "@/lib/use-latest-request";
@@ -87,42 +88,50 @@ export function CitySearch({ onSelect, onTextChange }: Props) {
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={inputId} className="text-sm font-medium">
+      <label htmlFor={inputId} className="text-sm font-semibold">
         {t("search.label")}
       </label>
-      <input
-        id={inputId}
-        type="search"
-        value={text}
-        onChange={(event) => search(event.target.value)}
-        placeholder={t("search.placeholder")}
-        autoComplete="off"
-        spellCheck={false}
-        enterKeyHint="search"
-        className="min-h-11 w-full rounded-lg border border-neutral-300 bg-transparent px-3 text-base dark:border-neutral-700"
-      />
-      {state.status === "loading" && (
-        <p role="status" className="text-sm text-neutral-600 dark:text-neutral-400">
-          {t("search.loading")}
-        </p>
-      )}
-      {state.status === "loaded" && state.items.length === 0 && (
-        <p className="rounded-lg border border-neutral-200 px-4 py-3 text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
-          {t("search.noResults")}
-        </p>
-      )}
-      {/* Fallo del proveedor: "Error interno" sin resultados (FR-021); la siguiente búsqueda reintenta. */}
-      {state.status === "error" && <ErrorMessage />}
-      {state.status === "loaded" && state.items.length > 0 && (
-        <CityResultList
-          items={state.items}
-          onSelect={select}
-          hasMore={state.hasMore}
-          onLoadMore={loadMore}
-          loadingMore={state.more === "loading"}
-          loadMoreFailed={state.more === "failed"}
+      <div className="relative">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted" />
+        <input
+          id={inputId}
+          type="search"
+          value={text}
+          onChange={(event) => search(event.target.value)}
+          placeholder={t("search.placeholder")}
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="search"
+          className="min-h-11 w-full rounded-md border border-border bg-surface pr-3 pl-10 text-base text-ink placeholder:text-muted"
         />
-      )}
+      </div>
+      {/* Carga, vacío, error y resultados ocupan el mismo lugar, debajo del campo (003, FR-016). */}
+      <div data-testid="search-results" className="flex flex-col gap-2 empty:hidden">
+        {state.status === "loading" && (
+          <p role="status" className="flex items-center gap-2 px-1 py-2 text-sm text-muted">
+            <LoadingIcon className="size-4" />
+            {t("search.loading")}
+          </p>
+        )}
+        {state.status === "loaded" && state.items.length === 0 && (
+          <p data-state="empty" className="flex items-center gap-2 rounded-md border border-dashed border-border bg-surface px-4 py-3 text-muted">
+            <EmptyIcon />
+            {t("search.noResults")}
+          </p>
+        )}
+        {/* Fallo del proveedor: "Error interno" sin resultados (FR-021); la siguiente búsqueda reintenta. */}
+        {state.status === "error" && <ErrorMessage className="px-1 py-2" />}
+        {state.status === "loaded" && state.items.length > 0 && (
+          <CityResultList
+            items={state.items}
+            onSelect={select}
+            hasMore={state.hasMore}
+            onLoadMore={loadMore}
+            loadingMore={state.more === "loading"}
+            loadMoreFailed={state.more === "failed"}
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { t } from "@/i18n/t";
+import { bricolageLatin, bricolageLatinExt } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className="h-full antialiased">
+    <html lang="es" className={`${bricolageLatin.variable} ${bricolageLatinExt.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

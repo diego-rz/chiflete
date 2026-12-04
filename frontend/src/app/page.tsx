@@ -2,10 +2,10 @@
 
 import { useRef, useState } from "react";
 import { CitySearch } from "@/components/CitySearch";
-import { CurrentWeatherCard } from "@/components/CurrentWeatherCard";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { LocateButton } from "@/components/LocateButton";
 import { LocationMessage } from "@/components/LocationMessage";
+import { WeatherScene } from "@/components/WeatherScene";
 import { t } from "@/i18n/t";
 import type { components } from "@/lib/api-types";
 import { type LocateError, locate } from "@/lib/geolocation";
@@ -117,55 +117,45 @@ export default function Home() {
 
   return (
     <>
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-6">
-        <h1 className="text-2xl font-semibold">{t("app.title")}</h1>
+      {/* Columna única de 36 rem como máximo, alineada a la izquierda (003, research R13). La
+          cabecera (hito "banner") lleva el nombre de la aplicación y "Usar mi ubicación"
+          (criterio 1 de US2). */}
+      <header className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-6">
+        <h1 className="text-[1.5625rem] leading-none font-bold tracking-[-0.02em]">{t("app.title")}</h1>
         <LocateButton
           busy={location.status === "locating" || location.status === "resolving"}
           onLocate={() => void locateUser()}
         />
+      </header>
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-4 pt-5">
         {(location.status === "denied" || location.status === "unavailable" || location.status === "noCity") && (
           <LocationMessage kind={location.status} />
         )}
         {location.status === "error" && <ErrorMessage />}
         <CitySearch onSelect={selectCity} onTextChange={discardLocation} />
-        {/* "Actualizar" refresca la misma ciudad sin volver a detectar la ubicación (FR-010). */}
-        {state.status === "loading" && (
-          <CurrentWeatherCard
-            city={state.city}
-            status="loading"
-            distance={state.distance}
-            onRefresh={() => loadWeather(state.city, state.distance)}
+        {/* La escena es neutral sin ciudad, al cargar y con error (003). "Actualizar" refresca la
+            misma ciudad sin volver a detectar la ubicación (002, FR-010). */}
+        <div className="-mx-4 mt-1">
+          <WeatherScene
+            view={state}
+            onRefresh={() => {
+              if (state.status !== "idle") loadWeather(state.city, state.distance);
+            }}
           />
-        )}
-        {state.status === "error" && (
-          <CurrentWeatherCard
-            city={state.city}
-            status="error"
-            distance={state.distance}
-            onRefresh={() => loadWeather(state.city, state.distance)}
-          />
-        )}
-        {state.status === "loaded" && (
-          <CurrentWeatherCard
-            city={state.city}
-            status="loaded"
-            weather={state.weather}
-            distance={state.distance}
-            onRefresh={() => loadWeather(state.city, state.distance)}
-          />
-        )}
+        </div>
       </main>
-      <footer className="mx-auto w-full max-w-xl border-t border-neutral-200 px-4 pt-2 pb-4 text-sm text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+      {/* Fuera de la escena, sobre el fondo del tema (FR-019). */}
+      <footer className="mx-auto w-full max-w-xl px-4 pt-3 pb-5 text-sm text-muted">
         {/* Atribución exigida por las licencias de Open-Meteo (CC BY 4.0) y GeoNames. */}
         <p>
           {t("attribution.weather")}{" "}
-          <a href="https://open-meteo.com/" className="inline-flex min-h-11 min-w-11 items-center underline">
+          <a href="https://open-meteo.com/" className="inline-flex min-h-11 min-w-11 items-center text-ink underline underline-offset-2">
             {t("attribution.weatherSource")}
           </a>
         </p>
         <p>
           {t("attribution.locations")}{" "}
-          <a href="https://www.geonames.org/" className="inline-flex min-h-11 min-w-11 items-center underline">
+          <a href="https://www.geonames.org/" className="inline-flex min-h-11 min-w-11 items-center text-ink underline underline-offset-2">
             {t("attribution.locationsSource")}
           </a>
         </p>

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chiflete API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Contrato entre el frontend (servidor Next.js) y el backend de Chiflete.
     Fuente de verdad del contrato front-back (Principio I de la constitución).
@@ -170,6 +170,8 @@ paths:
                     relativeHumidity: 69
                     pressure: 1010.9
                     visibility: 49.26
+                    condition: CLEAR
+                    isDay: false
                 partial:
                   value:
                     measurementSystem: METRIC
@@ -288,6 +290,13 @@ components:
       type: string
       enum: [METRIC]
       description: Sistema de medida en que se expresan las magnitudes.
+    WeatherCondition:
+      type: string
+      enum: [CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, THUNDERSTORM]
+      description: |
+        Categoría de la condición meteorológica observada (003, FR-003). Agrupa los códigos WMO
+        del proveedor: CLEAR 0-1, PARTLY_CLOUDY 2, CLOUDY 3, FOG 45 y 48, DRIZZLE 51-57,
+        RAIN 61-67 y 80-82, SNOW 71-77 y 85-86, THUNDERSTORM 95-99.
     CurrentWeather:
       type: object
       required: [measurementSystem, stale]
@@ -344,6 +353,13 @@ components:
           minimum: 0
           description: Visibilidad. METRIC → km.
           x-unit: { METRIC: km }
+        condition:
+          $ref: '#/components/schemas/WeatherCondition'
+        isDay:
+          type: boolean
+          description: |
+            Verdadero si en las coordenadas consultadas es de día en el instante observedAt
+            (entre la salida y la puesta del sol), según el proveedor.
     Error:
       type: object
       required: [code]

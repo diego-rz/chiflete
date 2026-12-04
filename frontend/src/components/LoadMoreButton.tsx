@@ -1,4 +1,5 @@
 import { ErrorMessage } from "@/components/ErrorMessage";
+import { LoadingIcon, MoreIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
 
 interface Props {
@@ -18,8 +19,9 @@ export function LoadMoreButton({ onClick, loading, failed }: Props) {
         onClick={onClick}
         disabled={loading}
         aria-busy={loading}
-        className="min-h-11 min-w-11 w-full rounded-lg px-4 font-medium text-blue-700 hover:bg-neutral-100 disabled:opacity-60 dark:text-blue-400 dark:hover:bg-neutral-900"
+        className="inline-flex min-h-11 min-w-11 w-full items-center justify-center gap-2 rounded-md px-4 font-semibold text-accent hover:bg-background disabled:opacity-70"
       >
+        {loading ? <LoadingIcon /> : <MoreIcon />}
         {t("search.loadMore")}
       </button>
     </div>

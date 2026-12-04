@@ -91,7 +91,7 @@ class GetCurrentWeatherServiceTest {
             if (failure != null) {
                 throw failure;
             }
-            return new WeatherObservation(NOW.minusSeconds(900), 20.8, 0.0, 3.6, 198, 69, 1010.9, 49260.0);
+            return new WeatherObservation(NOW.minusSeconds(900), 20.8, 0.0, 3.6, 198, 69, 1010.9, 49260.0, null, null);
         }
     }
 }

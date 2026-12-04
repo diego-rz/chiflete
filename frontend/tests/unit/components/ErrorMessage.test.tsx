@@ -9,4 +9,11 @@ describe("ErrorMessage", () => {
 
     expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
   });
+
+  it("lleva un icono de error decorativo y sigue siendo una alerta (003, FR-015)", () => {
+    const { container } = render(<ErrorMessage />);
+
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+    expect(container.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
 });

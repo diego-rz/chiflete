@@ -13,6 +13,7 @@ import ar.chiflete.weather.adapter.in.web.model.CurrentWeather;
 import ar.chiflete.weather.adapter.in.web.model.MeasurementSystem;
 import ar.chiflete.weather.adapter.in.web.model.NearestCity;
 import ar.chiflete.weather.adapter.in.web.model.UserLocation;
+import ar.chiflete.weather.adapter.in.web.model.WeatherCondition;
 import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.SearchCities;
@@ -58,6 +59,9 @@ public class CitiesController implements CitiesApi, WeatherApi {
         body.setRelativeHumidity(weather.relativeHumidity().orElse(null));
         body.setPressure(weather.pressure().orElse(null));
         body.setVisibility(weather.visibility().orElse(null));
+        // 003: se omiten si no se conocen (Jackson non_null), igual que el resto de los datos.
+        body.setCondition(weather.condition().map(c -> WeatherCondition.fromValue(c.name())).orElse(null));
+        body.setIsDay(weather.isDay().orElse(null));
         return ResponseEntity.ok(body);
     }
 
