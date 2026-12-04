@@ -6,9 +6,10 @@
 - **Fuentes**: [plan.md](../../specs/001-city-current-weather/plan.md) y
   [research.md](../../specs/001-city-current-weather/research.md) (R1–R12)
 - **Ampliado por**: [ADR 0002](./0002-geocodificacion-inversa-geonames.md) (geocodificación
-  inversa con GeoNames para la funcionalidad 002; excepción a "una sola llamada al proveedor") y
+  inversa con GeoNames para la funcionalidad 002; excepción a "una sola llamada al proveedor"),
   [ADR 0003](./0003-presentacion-de-la-condicion.md) (condición meteorológica y presentación
-  visual para la funcionalidad 003)
+  visual para la funcionalidad 003) y [ADR 0004](./0004-pronostico-diario.md) (pronóstico diario
+  de 7 días con endpoint propio para la funcionalidad 004)
 
 ## Contexto
 

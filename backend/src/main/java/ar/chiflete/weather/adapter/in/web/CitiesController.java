@@ -2,14 +2,17 @@ package ar.chiflete.weather.adapter.in.web;
 
 import java.time.ZoneOffset;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import ar.chiflete.weather.adapter.in.web.api.CitiesApi;
 import ar.chiflete.weather.adapter.in.web.api.WeatherApi;
 import ar.chiflete.weather.adapter.in.web.model.City;
 import ar.chiflete.weather.adapter.in.web.model.CitySearchPage;
 import ar.chiflete.weather.adapter.in.web.model.CurrentWeather;
+import ar.chiflete.weather.adapter.in.web.model.DailyForecast;
 import ar.chiflete.weather.adapter.in.web.model.MeasurementSystem;
 import ar.chiflete.weather.adapter.in.web.model.NearestCity;
 import ar.chiflete.weather.adapter.in.web.model.UserLocation;
@@ -63,6 +66,15 @@ public class CitiesController implements CitiesApi, WeatherApi {
         body.setCondition(weather.condition().map(c -> WeatherCondition.fromValue(c.name())).orElse(null));
         body.setIsDay(weather.isDay().orElse(null));
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Provisorio (004, T001): la interfaz generada lo exige para compilar. Se sustituye por la
+     * implementación real en T016.
+     */
+    @Override
+    public ResponseEntity<DailyForecast> getDailyForecast(Double latitude, Double longitude) {
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
     }
 
     /**

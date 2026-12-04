@@ -58,7 +58,10 @@ identidad visual."
   colores sigan siendo reconocibles como los de la OMS (FR-012b).
 - Q: ¿El texto de la etiqueta UV es siempre oscuro o claro u oscuro según el nivel? → A: Claro u
   oscuro según el nivel: cada nivel usa el color de texto que garantice al menos 4,5:1 sobre su
-  relleno (por ejemplo, claro sobre violeta y oscuro sobre amarillo) (FR-012b).
+  relleno (por ejemplo, claro sobre violeta y oscuro sobre amarillo) (FR-012b). (Nota
+  2026-12-04, tras T004: con los colores oficiales de la guía, el texto sobre el violeta
+  `#c578a9` es oscuro; el criterio de ≥ 4,5:1 se mantiene. El usuario confirmó los colores
+  oficiales.)
 - Q: ¿Se confirma la tolerancia de ±10° de matiz OKLCH respecto de los colores de la OMS? → A:
   Sí (FR-012b, SC-009).
 - Q: ¿Dónde va la sección del pronóstico respecto de la escena del clima actual? → A: Como una
@@ -67,6 +70,10 @@ identidad visual."
 - Q: ¿Con qué formato se muestran los días y las horas? → A: "Hoy" para el primer día y luego el
   día de la semana abreviado con el número ("Mié 9"); amanecer y atardecer en 24 h ("06:04")
   (FR-013; plan, research R8).
+- Q: Los colores de la guía de la OMS (verificados en T004) difieren de los de partida del plan;
+  ¿cuáles se usan? → A: Los oficiales de la guía, sin ajustar: `#53b732`, `#f8f100`, `#efa000`,
+  `#de0029` y, para "Extremo", `#c578a9` con texto oscuro, elegido expresamente por el usuario
+  (FR-012b; research R5).
 
 ## User Scenarios & Testing *(mandatory)*
 

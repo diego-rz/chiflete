@@ -25,3 +25,26 @@ Añadidas el 2026-11-30 para la funcionalidad 003 (research R1):
 | `forecast-cordoba-condition.json` | `GET api.open-meteo.com/v1/forecast?latitude=-31.4135&longitude=-64.18105&current=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl,visibility,weather_code,is_day&timeformat=unixtime&timezone=GMT` | 3 (cubierto) / 1 (día) |
 | `forecast-tokyo-night.json` | La misma consulta con `latitude=35.6895&longitude=139.69171` (Tokio) | 0 (despejado) / 0 (noche) |
 | `forecast-unknown-code.json` | `forecast-cordoba-condition.json` con `"weather_code":4` y `"is_day":2` (derivado: valores que el proveedor no usa) | 4 / 2 |
+
+Añadidas el 2026-12-04 para la funcionalidad 004 (research R1, R2, R3 y R14). Las cuatro capturas
+reales se hicieron entre las 19:20:00 y las 19:20:03 UTC (16:20 en Argentina, UTC−3), con la
+consulta base
+
+`GET api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7`
+
+| Archivo | Origen | Qué cubre |
+|---------|--------|-----------|
+| `daily-cordoba.json` | Captura real con `latitude=-31.4135&longitude=-64.18105` (Córdoba) | Caso normal: 7 días desde `2026-12-04`, zona `America/Argentina/Cordoba`, amanecer `06:04` y atardecer `20:09` el primer día |
+| `daily-tokyo.json` | Captura real con `latitude=35.6895&longitude=139.69171` (Tokio), a las 16:20 de Argentina | Fecha local adelantada: `daily.time[0]` = `2026-12-05`, el día siguiente al de Argentina (SC-010) |
+| `daily-longyearbyen-polar-night.json` | Captura real con `latitude=78.22&longitude=15.65` (Longyearbyen) | Noche polar: `sunrise` y `sunset` = `"DT00:00"` los 7 días; `uv_index_max` = 0 |
+| `daily-mcmurdo-midnight-sun.json` | Captura real con `latitude=-77.85&longitude=166.67` (McMurdo) | Sol de medianoche: `sunrise` = `"DT00:00"` y `sunset` = `"(D+1)T00:00"`; empieza en `2026-12-05` |
+| `daily-partial.json` | **Derivada** de `daily-cordoba.json` | Datos ausentes (FR-015): `null` en `temperature_2m_min[1]`, `precipitation_probability_max[2]`, `wind_direction_10m_dominant[3]`, `weather_code[4]` y `sunrise[5]`; sin la clave `uv_index_max` (ni en `daily` ni en `daily_units`); ceros que no son ausentes: `precipitation_probability_max[0]` = 0 y `wind_speed_10m_max[0]` = 0.0 |
+| `daily-empty.json` | **Derivada** de `daily-cordoba.json` | Sin días: todos los arrays de `daily` vacíos (→ `502`, FR-020) |
+| `daily-uv-boundaries.json` | **Derivada** de `daily-cordoba.json` | Redondeo y límites del UV: `uv_index_max` = `[2.49, 2.5, 5.5, 7.5, 10.5, 0, 11.2]` |
+
+Valores ausentes: verificado el mismo día que el proveedor **no omite el array** cuando falta un
+valor diario, sino que pone `null` en esa posición. Con `forecast_days=16`, los últimos días de
+`weather_code` y `precipitation_probability_max` llegan como `null`, y con
+`models=ecmwf_ifs025` (que no calcula el UV) `uv_index_max` llega con todos los valores `null`.
+Por eso `daily-partial.json` usa `null` dentro de los arrays; la ausencia completa de
+`uv_index_max` se conserva para cubrir también un array que no llega.

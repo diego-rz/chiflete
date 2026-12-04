@@ -44,7 +44,7 @@ description: "Task list for feature 004-daily-forecast"
 
 **Purpose**: Contrato 1.3.0, fixtures reales, ADR y referencia de colores de la OMS.
 
-- [ ] T001 Copiar `specs/004-daily-forecast/contracts/openapi.yaml` a `contract/openapi.yaml` y ejecutar `make generate`. Novedades de la versión 1.3.0:
+- [X] T001 Copiar `specs/004-daily-forecast/contracts/openapi.yaml` a `contract/openapi.yaml` y ejecutar `make generate`. Novedades de la versión 1.3.0:
   - `GET /api/v1/daily-forecast` (`operationId: getDailyForecast`, tag `weather`);
   - esquemas `DailyForecast` (`required: [measurementSystem, days]`, `days` con `minItems: 1` y `maxItems: 7`) y `ForecastDay` (`required: [date]`, `date` con `format: date`; el resto opcionales);
   - `sunrise`/`sunset` con `pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'`.
@@ -54,7 +54,7 @@ description: "Task list for feature 004-daily-forecast"
   - En `frontend/src/lib/api-types.ts`: `components["schemas"]["DailyForecast"]` con `days: ForecastDay[]` y los campos opcionales con `?`.
   - Como el generador usa `skipDefaultInterface: true` (`backend/pom.xml`), el método nuevo de `WeatherApi` es abstracto. Para que el backend siga compilando y las pruebas de la fase 2 puedan ejecutarse y fallar por el motivo correcto, añadir a `backend/src/main/java/ar/chiflete/weather/adapter/in/web/CitiesController.java` un `getDailyForecast` provisorio que solo lance `new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED)`. Se sustituye en T016.
   - `./mvnw compile` y `npx tsc --noEmit` DEBEN pasar, y `make test` sigue en verde.
-- [ ] T002 [P] Capturar las fixtures de Open-Meteo en `backend/src/test/resources/openmeteo/`. Es la única tarea con red y solo usa coordenadas de ciudades. Consulta base (research R1):
+- [X] T002 [P] Capturar las fixtures de Open-Meteo en `backend/src/test/resources/openmeteo/`. Es la única tarea con red y solo usa coordenadas de ciudades. Consulta base (research R1):
 
   `GET https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7`
 
@@ -70,7 +70,7 @@ description: "Task list for feature 004-daily-forecast"
   - `daily-uv-boundaries.json`: `uv_index_max` = `[2.49, 2.5, 5.5, 7.5, 10.5, 0, 11.2]`.
 
   Documentar petición, fecha, hora y qué cubre cada una en `backend/src/test/resources/openmeteo/README.md`, en una sección "Añadidas el AAAA-MM-DD para la funcionalidad 004". Indicar cuáles son derivadas. Comprobar si el proveedor usa `null` dentro de los arrays para los valores ausentes (plan, "Pendiente de verificar").
-- [ ] T003 [P] Crear `docs/adr/0004-pronostico-diario.md`:
+- [X] T003 [P] Crear `docs/adr/0004-pronostico-diario.md`:
   - **Contexto**: FR-001 a FR-008, FR-019 a FR-022 y FR-006a.
   - **Decisión**:
     - endpoint y llamada propios con `timezone=auto` (research R1, R2);
@@ -91,7 +91,7 @@ description: "Task list for feature 004-daily-forecast"
     - componentes del frontend: `page.tsx` → `DailyForecast` → `ForecastDayRow` → `ConditionIcon`, `NoConditionIcon`, `UvBadge` → `weather-presentation.ts`.
 
   Enlazarlo desde la lista de ADR posteriores de `docs/adr/0001-arquitectura-inicial.md`.
-- [ ] T004 [P] Verificar los colores de referencia contra el anexo D de la guía de la OMS "Global Solar UV Index: A Practical Guide" (2002) (plan, "Pendiente de verificar").
+- [X] T004 [P] Verificar los colores de referencia contra el anexo D de la guía de la OMS "Global Solar UV Index: A Practical Guide" (2002) (plan, "Pendiente de verificar").
   - **Si coinciden** con la tabla de research R5 (`#289500`, `#f7e400`, `#f85900`, `#d8001d`, `#6b49c8`): anotarlo en el ADR 0004.
   - **Si difieren**: actualizar la tabla de `specs/004-daily-forecast/research.md` (R5) con los valores del anexo y recalcular el relleno, el texto, el matiz OKLCH y el contraste. Usar esos valores en T037.
   - **Si no se puede acceder al anexo**: usar los de R5 y dejar constancia en el ADR.
@@ -320,7 +320,7 @@ description: "Task list for feature 004-daily-forecast"
 - [ ] T037 [US2] Añadir a `frontend/src/lib/weather-presentation.ts` (para que pase T033):
   - `UvLevel`, `uvLevelOf`;
   - `uvReferenceColors` (valores de research R5, o de T004 si cambiaron);
-  - `uvBadgeColors`: LOW `{ fill: "#33a300", text: "#0f2433" }`, MODERATE `{ fill: "#f7e400", text: "#0f2433" }`, HIGH `{ fill: "#f85900", text: "#0f2433" }`, VERY_HIGH `{ fill: "#d8001d", text: "#ffffff" }`, EXTREME `{ fill: "#6b49c8", text: "#ffffff" }`.
+  - `uvBadgeColors` (research R5, recalculada en T004): LOW `{ fill: "#53b732", text: "#0f2433" }`, MODERATE `{ fill: "#f8f100", text: "#0f2433" }`, HIGH `{ fill: "#efa000", text: "#0f2433" }`, VERY_HIGH `{ fill: "#de0029", text: "#ffffff" }`, EXTREME `{ fill: "#c578a9", text: "#0f2433" }`.
 
   Si T004 cambió las referencias, usar la tabla recalculada.
 - [ ] T038 [US2] Añadir a `frontend/src/i18n/messages/es.json`:

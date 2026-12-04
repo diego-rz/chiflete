@@ -163,35 +163,65 @@ depende de la latitud ni del calendario) y se prueba con fixtures reales.
 **Decisión**: una etiqueta pequeña (`UvBadge`) con relleno del color de la OMS, texto del nivel
 en un color de contraste por nivel y borde del color de tinta del tema (`--ink`).
 
-Referencia: guía de la OMS "Global Solar UV Index: A Practical Guide" (2002), anexo D (verde,
-amarillo, naranja, rojo y violeta). Los valores de partida son los de uso habitual de esa
-escala. **Antes de fijarlos hay que comprobarlos contra el anexo D del PDF** (tarea de Setup);
-si difieren, se recalcula la tabla y se anota en el ADR.
+Referencia: guía de la OMS "Global Solar UV Index: A Practical Guide" (2002), tabla 4 y
+anexo D (verde, amarillo, naranja, rojo y violeta).
 
-| Nivel | Referencia OMS | Relleno | Matiz OKLCH (ref. → relleno) | Texto | Contraste texto/relleno |
+**Verificado el 2026-12-04 (T004)**: los valores de partida de este plan (`#289500`, `#f7e400`,
+`#f85900`, `#d8001d`, `#6b49c8`, los de uso habitual de la escala) **no coinciden** con la guía.
+La guía define cada color por su referencia Pantone (tabla 4: PMS 375, 102, 151, 032 y 265) y
+los dibuja en el PDF publicado por la OMS (IRIS, handle `10665/42459`, archivo
+`9241590076.pdf`) en un único espacio `CalRGB` con `WhitePoint [0.9505 1 1.089]` (D65),
+`Gamma [2.22221 2.22221 2.22221]` y la matriz de sRGB. Los mismos cinco colores básicos aparecen
+en la tabla 4 (página 11) y en la escala graduada del anexo D (página 22, en los valores 1, 3, 6,
+8 y 10). Con el blanco D65, la matriz de sRGB y una gamma de ≈ 2,2, los componentes se leen como
+sRGB codificado, que es lo habitual. La conversión exacta (gamma pura 2,22221 → curva por tramos
+de sRGB) da `#51b82d`, `#f8f100`, `#efa100`, `#df0024` y `#c678aa`: como mucho 5 unidades por
+canal y 1,0° de matiz OKLCH de diferencia, con los mismos colores de texto y contrastes ≥ 5,04.
+Se usan los valores leídos como sRGB, confirmados por el usuario el 2026-12-04:
+
+| Nivel (rangos de FR-012) | Pantone (tabla 4) | Color en el PDF (`CalRGB`) | Referencia sRGB |
+|--------------------------|-------------------|----------------------------|-----------------|
+| Bajo (0–2) | PMS 375 | 0,325 0,718 0,196 | `#53b732` |
+| Moderado (3–5) | PMS 102 | 0,973 0,945 0 | `#f8f100` |
+| Alto (6–7) | PMS 151 | 0,937 0,627 0 | `#efa000` |
+| Muy alto (8–10) | PMS 032 | 0,871 0 0,161 | `#de0029` |
+| Extremo (11+) | PMS 265 | 0,773 0,471 0,663 | `#c578a9` |
+
+La tabla 4 de la guía escribe los rangos como 1–2, 3–5, 6–7, 8–10 y 11+ (sin el 0); aquí se usan
+los de FR-012, en los que 0 es "Bajo".
+
+Tabla recalculada con esas referencias (contraste WCAG 2.x; matiz OKLCH):
+
+| Nivel | Referencia OMS | Relleno | Matiz OKLCH (ref. = relleno) | Texto | Contraste texto/relleno |
 |-------|----------------|---------|------------------------------|-------|-------------------------|
-| Bajo (0–2) | `#289500` | `#33a300` | 140,4° → 139,8° | `#0f2433` | 4,83 |
-| Moderado (3–5) | `#f7e400` | `#f7e400` | 103,4° | `#0f2433` | 12,16 |
-| Alto (6–7) | `#f85900` | `#f85900` | 40,5° | `#0f2433` | 4,86 |
-| Muy alto (8–10) | `#d8001d` | `#d8001d` | 26,1° | `#ffffff` | 5,33 |
-| Extremo (11+) | `#6b49c8` | `#6b49c8` | 290,6° | `#ffffff` | 6,15 |
+| Bajo (0–2) | `#53b732` | `#53b732` | 139,2° | `#0f2433` | 6,20 |
+| Moderado (3–5) | `#f8f100` | `#f8f100` | 107,6° | `#0f2433` | 13,31 |
+| Alto (6–7) | `#efa000` | `#efa000` | 73,8° | `#0f2433` | 7,34 |
+| Muy alto (8–10) | `#de0029` | `#de0029` | 24,1° | `#ffffff` | 5,07 |
+| Extremo (11+) | `#c578a9` | `#c578a9` | 342,0° | `#0f2433` | 5,02 |
 
-- Solo el verde se ajusta: con el `#289500` original, el texto oscuro da 4,08 y el blanco 3,90.
-  Aclararlo a `#33a300` lo lleva a 4,83 y mueve el matiz 0,6°, dentro de la tolerancia de ±10°.
+- Ningún relleno se ajusta: con los valores de la guía, todos los textos superan 4,5:1 y el matiz
+  del relleno es el de la referencia (desviación 0°).
+- El texto del nivel "Extremo" pasa a ser oscuro: el blanco da 3,17:1 sobre `#c578a9`. En
+  "Muy alto" el texto oscuro daría 3,13:1, así que sigue siendo blanco.
+- El violeta de la guía (`#c578a9`) es un malva más claro y rosado que el habitual `#6b49c8`;
+  es el color que la OMS publica para "Purple" en su propio documento.
+- Valores anteriores, descartados: `#289500`/`#33a300`, `#f7e400`, `#f85900`, `#d8001d` y
+  `#6b49c8` (texto blanco).
 - **Borde**: `--ink` del tema (`#0f2433` claro, `#e3eaef` oscuro). Frente a las superficies
-  sobre las que se dibuja (R6), el contraste está entre 12,5 y 15,1 en el tema claro y entre
+  sobre las que se dibuja (R6), el contraste está entre 13,3 y 15,1 en el tema claro y entre
   12,5 y 14,2 en el oscuro, muy por encima de 3:1.
 - El relleno y el texto no dependen del tema, igual que las paletas de condición de 003.
 
 **Justificación**: es la opción elegida por el usuario: superficie propia con borde y colores de
-la OMS casi originales. La tabla demuestra que es viable. `weather-presentation.test.ts`
+la OMS sin ajustar. La tabla demuestra que es viable. `weather-presentation.test.ts`
 verifica la tolerancia de matiz, el contraste del texto y el del borde con los valores reales del
 módulo.
 
 **Alternativas**:
 - Colores de la OMS sin superficie propia (texto coloreado o punto de color sobre el fondo): el
-  amarillo da 1,31:1 sobre blanco y el violeta 3,04:1 sobre fondo oscuro. Haría falta oscurecer
-  o aclarar mucho, y el color dejaría de reconocerse.
+  amarillo da 1,19:1 sobre blanco y el naranja 2,05:1 sobre `--surface` claro. Haría falta
+  oscurecer o aclarar mucho, y el color dejaría de reconocerse.
 - Variantes del relleno por tema: duplica la tabla sin necesidad, porque el borde ya resuelve el
   contraste con la superficie.
 
