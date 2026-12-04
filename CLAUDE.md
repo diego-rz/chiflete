@@ -37,6 +37,12 @@ tasks → implement). Cada funcionalidad tiene una rama `NNN-nombre` y su carpet
 `quickstart.md` y una copia del contrato en `contracts/`. Los commits citan la funcionalidad y la
 fase o historia de usuario, p. ej. `feat: load more search results (001, US2)`.
 
+El flujo completo puede dirigirlo el agente `coordinator` (`claude --agent coordinator`), que no
+edita archivos y delega en `planner`, `spec-reviewer`, `implementer` y
+`code-reviewer` (`.claude/agents/`). Pide aprobación tras la especificación, tras plan y tareas, y
+al final; implementa por fase con revisión y commit de cada una, nunca hace push y escala al usuario
+tras 2 rondas de corrección fallidas.
+
 ## Comandos
 
 Desde la raíz:
