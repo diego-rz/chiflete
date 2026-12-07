@@ -76,6 +76,8 @@
   "forecast.title": "Próximos días",
   "forecast.today": "Hoy",
   "forecast.loading": "Cargando pronóstico…",
+  "forecast.error": "No se pudo cargar el pronóstico",
+  "forecast.retry": "Reintentar",
   "forecast.max": "Máxima",
   "forecast.min": "Mínima",
   "forecast.precipitationProbability": "Probabilidad de precipitación",

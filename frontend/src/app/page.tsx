@@ -184,7 +184,10 @@ export default function Home() {
           />
         </div>
         {/* Debajo de la escena, sobre el fondo del tema, y solo con la ficha (004, FR-009, FR-017a). */}
-        {state.status !== "idle" && forecast.status !== "idle" && <DailyForecast state={forecast} />}
+        {state.status !== "idle" && forecast.status !== "idle" && (
+          // "Reintentar" pide solo el pronóstico de la misma ciudad; el clima no cambia (FR-021).
+          <DailyForecast state={forecast} onRetry={() => loadForecast(forecast.city)} />
+        )}
       </main>
       {/* Fuera de la escena, sobre el fondo del tema (FR-019). */}
       <footer className="mx-auto w-full max-w-xl px-4 pt-3 pb-5 text-sm text-muted">

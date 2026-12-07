@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DailyForecast } from "@/components/DailyForecast";
 import { t } from "@/i18n/t";
 import { forecast } from "./fixtures";
 
 const loaded = { status: "loaded", forecast, generation: 1 } as const;
+const noop = () => undefined;
 
 function rows(): HTMLElement[] {
   return within(screen.getByRole("list")).getAllByRole("listitem");
@@ -12,7 +13,7 @@ function rows(): HTMLElement[] {
 
 describe("DailyForecast (004, US1)", () => {
   it("es una sección con el título Próximos días que la nombra", () => {
-    render(<DailyForecast state={loaded} />);
+    render(<DailyForecast state={loaded} onRetry={noop} />);
 
     const heading = screen.getByRole("heading", { name: t("forecast.title") });
     expect(t("forecast.title")).toBe("Próximos días");
@@ -22,7 +23,7 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("muestra una fila por día en orden, empezando por Hoy", () => {
-    render(<DailyForecast state={loaded} />);
+    render(<DailyForecast state={loaded} onRetry={noop} />);
 
     const items = rows();
     expect(items).toHaveLength(7);
@@ -34,7 +35,7 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("cada fila tiene el día corto visible y el largo para tecnologías de asistencia", () => {
-    render(<DailyForecast state={loaded} />);
+    render(<DailyForecast state={loaded} onRetry={noop} />);
 
     const second = rows()[1];
     expect(within(second).getByText("Sáb 5").getAttribute("aria-hidden")).toBe("true");
@@ -42,7 +43,7 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("cada fila muestra el icono de día, la condición, la máxima, la mínima y la probabilidad", () => {
-    render(<DailyForecast state={loaded} />);
+    render(<DailyForecast state={loaded} onRetry={noop} />);
 
     const today = rows()[0];
     expect(within(today).getByRole("img", { name: t("conditionIcon.CLOUDY.day") })).toBeTruthy();
@@ -60,7 +61,7 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("los datos ausentes se muestran como - y sin condición se usa el icono neutro", () => {
-    render(<DailyForecast state={loaded} />);
+    render(<DailyForecast state={loaded} onRetry={noop} />);
 
     const empty = rows()[3];
     expect(within(empty).getByRole("img", { name: t("conditionIcon.none") })).toBeTruthy();
@@ -74,7 +75,7 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("mientras carga muestra Cargando pronóstico… y ninguna fila", () => {
-    render(<DailyForecast state={{ status: "loading" }} />);
+    render(<DailyForecast state={{ status: "loading" }} onRetry={noop} />);
 
     expect(screen.getByRole("heading", { name: t("forecast.title") })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Cargando pronóstico…");
@@ -82,19 +83,55 @@ describe("DailyForecast (004, US1)", () => {
   });
 
   it("con error no muestra ninguna fila", () => {
-    render(<DailyForecast state={{ status: "error" }} />);
+    render(<DailyForecast state={{ status: "error" }} onRetry={noop} />);
 
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   });
 
   it("un pronóstico nuevo (otra generación) se muestra con todas las filas plegadas (FR-018a)", () => {
-    const { rerender } = render(<DailyForecast state={loaded} />);
+    const { rerender } = render(<DailyForecast state={loaded} onRetry={noop} />);
     fireEvent.click(within(rows()[0]).getByRole("button"));
     fireEvent.click(within(rows()[3]).getByRole("button"));
     expect(within(rows()[3]).getByRole("button").getAttribute("aria-expanded")).toBe("true");
 
-    rerender(<DailyForecast state={{ ...loaded, generation: 2 }} />);
+    rerender(<DailyForecast state={{ ...loaded, generation: 2 }} onRetry={noop} />);
 
     for (const item of rows()) expect(within(item).getByRole("button").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  describe("error (004, US3, FR-020)", () => {
+    it("muestra No se pudo cargar el pronóstico como alerta, sin filas ni Error interno", () => {
+      render(<DailyForecast state={{ status: "error" }} onRetry={noop} />);
+
+      expect(screen.getByRole("heading", { name: t("forecast.title") })).toBeTruthy();
+      expect(t("forecast.error")).toBe("No se pudo cargar el pronóstico");
+      expect(screen.getByRole("alert").textContent).toBe(t("forecast.error"));
+      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(screen.queryByText(t("error.internal"))).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("Reintentar es un botón de al menos 44 × 44 px que llama a onRetry", () => {
+      const onRetry = vi.fn();
+      render(<DailyForecast state={{ status: "error" }} onRetry={onRetry} />);
+
+      const retry = screen.getByRole("button", { name: t("forecast.retry") });
+      expect(t("forecast.retry")).toBe("Reintentar");
+      expect(retry.getAttribute("type")).toBe("button");
+      expect(retry.className).toContain("min-h-11");
+      expect(retry.className).toContain("min-w-11");
+      fireEvent.click(retry);
+      expect(onRetry).toHaveBeenCalledOnce();
+    });
+
+    it("mientras carga o con datos no hay mensaje de error ni Reintentar", () => {
+      const { rerender } = render(<DailyForecast state={{ status: "loading" }} onRetry={noop} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("button", { name: t("forecast.retry") })).toBeNull();
+
+      rerender(<DailyForecast state={loaded} onRetry={noop} />);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("button", { name: t("forecast.retry") })).toBeNull();
+    });
   });
 });

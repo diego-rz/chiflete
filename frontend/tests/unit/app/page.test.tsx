@@ -29,8 +29,13 @@ describe("página: pronóstico diario (004, US1)", () => {
   /** Rutas cuya respuesta se retiene; la clave es el prefijo de la URL. */
   let held: Map<string, Held[]>;
   let holdPrefixes: Set<string>;
+  /** Rutas que fallan con el estado indicado; la clave es el prefijo de la URL. */
+  let failures: Map<string, number>;
 
   function respond(url: string): Response {
+    for (const [prefix, status] of failures) {
+      if (url.startsWith(prefix)) return jsonResponse({ code: "PROVIDER_UNAVAILABLE" }, status);
+    }
     if (url.startsWith("/api/cities")) return jsonResponse({ items: [cordoba, sanJuan], hasMore: false });
     if (url.startsWith("/api/nearest-city")) return jsonResponse({ city: cordoba, distance: 1.7 });
     if (url.startsWith("/api/current-weather")) return jsonResponse(weather);
@@ -43,6 +48,7 @@ describe("página: pronóstico diario (004, US1)", () => {
   beforeEach(() => {
     held = new Map();
     holdPrefixes = new Set();
+    failures = new Map();
     fetchMock.mockReset();
     fetchMock.mockImplementation((input) => {
       const url = String(input);
@@ -199,5 +205,105 @@ describe("página: pronóstico diario (004, US1)", () => {
     render(<Home />);
 
     expect(forecastSection()).toBeNull();
+  });
+
+  describe("errores (004, US3)", () => {
+    function forecastError(): HTMLElement | null {
+      const section = forecastSection();
+      return section === null ? null : within(section).queryByText(t("forecast.error"));
+    }
+
+    function retryButton(): HTMLElement {
+      return within(forecastSection() as HTMLElement).getByRole("button", { name: t("forecast.retry") });
+    }
+
+    it("si solo falla el pronóstico, la ficha tiene sus datos y la sección su error (FR-020)", async () => {
+      failures.set("/api/daily-forecast", 502);
+      render(<Home />);
+
+      await choose("Córdoba");
+
+      expect(screen.getByText(`20,8 ${t("unit.celsius")}`)).toBeTruthy();
+      expect(forecastError()).not.toBeNull();
+      expect(retryButton()).toBeTruthy();
+      expect(forecastRows()).toHaveLength(0);
+      expect(screen.queryByText(t("error.internal"))).toBeNull();
+    });
+
+    it("Reintentar pide solo el pronóstico y muestra la carga en lugar del error (FR-021, FR-018a)", async () => {
+      failures.set("/api/daily-forecast", 502);
+      render(<Home />);
+      await choose("Córdoba");
+      expect(forecastError()).not.toBeNull();
+
+      failures.clear();
+      holdPrefixes.add("/api/daily-forecast");
+      fireEvent.click(retryButton());
+      await settle();
+
+      expect(calls("/api/daily-forecast")).toHaveLength(2);
+      expect(calls("/api/daily-forecast")[1]).toBe("/api/daily-forecast?latitude=-31.4135&longitude=-64.18105");
+      expect(calls("/api/current-weather")).toHaveLength(1);
+      expect(forecastError()).toBeNull();
+      expect(within(forecastSection() as HTMLElement).getByRole("status").textContent).toContain(t("forecast.loading"));
+      expect(screen.getByText(`20,8 ${t("unit.celsius")}`)).toBeTruthy();
+
+      await release("/api/daily-forecast");
+
+      expect(forecastRows()).toHaveLength(7);
+      expect(calls("/api/current-weather")).toHaveLength(1);
+      expect(screen.getByText(`20,8 ${t("unit.celsius")}`)).toBeTruthy();
+    });
+
+    it("si solo falla el clima, Error interno en la ficha y el pronóstico debajo (FR-022, FR-022a)", async () => {
+      failures.set("/api/current-weather", 502);
+      render(<Home />);
+
+      await choose("Córdoba");
+
+      expect(screen.getAllByText(t("error.internal"))).toHaveLength(1);
+      expect(forecastRows()).toHaveLength(7);
+      expect(forecastError()).toBeNull();
+    });
+
+    it("si fallan los dos se ven los dos mensajes, y Actualizar vuelve a pedir los dos", async () => {
+      failures.set("/api/current-weather", 502);
+      failures.set("/api/daily-forecast", 504);
+      render(<Home />);
+      await choose("Córdoba");
+
+      expect(screen.getAllByText(t("error.internal"))).toHaveLength(1);
+      expect(forecastError()).not.toBeNull();
+
+      failures.clear();
+      fireEvent.click(screen.getByRole("button", { name: t("weather.refresh") }));
+      await settle();
+
+      expect(calls("/api/current-weather")).toHaveLength(2);
+      expect(calls("/api/daily-forecast")).toHaveLength(2);
+      expect(screen.getByText(`20,8 ${t("unit.celsius")}`)).toBeTruthy();
+      expect(forecastRows()).toHaveLength(7);
+      expect(screen.queryByText(t("error.internal"))).toBeNull();
+      expect(forecastError()).toBeNull();
+    });
+
+    it("un reintento que vuelve a fallar pasa por la carga y muestra otra vez el error con Reintentar", async () => {
+      failures.set("/api/daily-forecast", 502);
+      render(<Home />);
+      await choose("Córdoba");
+
+      holdPrefixes.add("/api/daily-forecast");
+      fireEvent.click(retryButton());
+      await settle();
+      expect(forecastError()).toBeNull();
+      expect(within(forecastSection() as HTMLElement).getByRole("status").textContent).toContain(t("forecast.loading"));
+
+      await release("/api/daily-forecast");
+
+      expect(forecastError()).not.toBeNull();
+      expect(retryButton()).toBeTruthy();
+      expect(calls("/api/daily-forecast")).toHaveLength(2);
+      expect(calls("/api/current-weather")).toHaveLength(1);
+    });
   });
 });

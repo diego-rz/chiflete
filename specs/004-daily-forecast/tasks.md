@@ -350,17 +350,17 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T040 [P] [US3] Ampliar `frontend/tests/unit/components/DailyForecast.test.tsx`:
+- [X] T040 [P] [US3] Ampliar `frontend/tests/unit/components/DailyForecast.test.tsx`:
   - el estado `error` muestra "No se pudo cargar el pronóstico" (`role="alert"` o el patrón de `ErrorMessage`) y un botón "Reintentar" (≥ 44 × 44 px);
   - al pulsarlo se llama a `onRetry`;
   - no hay filas ni el texto "Error interno".
-- [ ] T041 [P] [US3] Ampliar `frontend/tests/unit/app/page.test.tsx`:
+- [X] T041 [P] [US3] Ampliar `frontend/tests/unit/app/page.test.tsx`:
   - **Solo falla el pronóstico** (`502`): ficha con datos y sección con error.
   - **"Reintentar"**: hace UNA petición a `/api/daily-forecast` y NINGUNA a `/api/current-weather` (FR-021); durante la petición se ve "Cargando pronóstico…" en lugar del error (FR-018a).
   - **Solo falla el clima**: "Error interno" en la ficha y lista del pronóstico (FR-022).
   - **Fallan ambos**: los dos mensajes; "Actualizar" vuelve a pedir los dos.
   - **Reintento que vuelve a fallar**: carga y de nuevo error con "Reintentar".
-- [ ] T042 [P] [US3] Crear `frontend/tests/e2e/forecast-errors.spec.ts` (`page.route("**/api/daily-forecast**")` y `"**/api/current-weather**"`, como en `errors.spec.ts`; `expectMobileFriendly` en cada estado):
+- [X] T042 [P] [US3] Crear `frontend/tests/e2e/forecast-errors.spec.ts` (`page.route("**/api/daily-forecast**")` y `"**/api/current-weather**"`, como en `errors.spec.ts`; `expectMobileFriendly` en cada estado):
   - **Pronóstico `502`**: ficha de Córdoba completa ("20,8 °C"), sección con "No se pudo cargar el pronóstico" y "Reintentar"; tras desactivar el fallo, "Reintentar" muestra 7 filas y la ficha no se vuelve a pedir (contar peticiones).
   - **Pronóstico `504`**: el mismo comportamiento que con `502` (US3, escenario 4).
   - **Clima `502`**: "Error interno" en la región "Córdoba" (la región no contiene "°C") y 7 filas en "Próximos días".
@@ -368,12 +368,12 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Implementation for User Story 3
 
-- [ ] T043 [US3] Añadir `forecast.error` "No se pudo cargar el pronóstico" y `forecast.retry` "Reintentar" a `frontend/src/i18n/messages/es.json`. Implementar el estado `error` en `frontend/src/components/DailyForecast.tsx`:
+- [X] T043 [US3] Añadir `forecast.error` "No se pudo cargar el pronóstico" y `forecast.retry` "Reintentar" a `frontend/src/i18n/messages/es.json`. Implementar el estado `error` en `frontend/src/components/DailyForecast.tsx`:
   - icono de error de `frontend/src/components/icons`, el mismo estilo de error de 003 (`--error`) y un botón con el estilo de "Actualizar";
   - nueva prop `onRetry: () => void`.
 
   Debe pasar T040.
-- [ ] T044 [US3] En `frontend/src/app/page.tsx`, pasar `onRetry={() => loadForecast(city)}` sin tocar el estado del clima, para que pasen T041 y T042.
+- [X] T044 [US3] En `frontend/src/app/page.tsx`, pasar `onRetry={() => loadForecast(city)}` sin tocar el estado del clima, para que pasen T041 y T042.
 
 **Checkpoint**: las tres historias funcionan de forma independiente.
 
