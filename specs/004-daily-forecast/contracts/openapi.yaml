@@ -1,0 +1,506 @@
+openapi: 3.0.3
+info:
+  title: Chiflete API
+  version: 1.3.0
+  description: |
+    Contrato entre el frontend (servidor Next.js) y el backend de Chiflete.
+    Fuente de verdad del contrato front-back (Principio I de la constitución).
+
+    Unidades: todas las magnitudes se expresan en el sistema de medida indicado por
+    `measurementSystem`. En esta versión el único valor es `METRIC`. La unidad de cada campo
+    figura en su descripción y en la extensión `x-unit`.
+servers:
+  - url: http://localhost:8080
+    description: Backend local (solo accesible desde la red interna de docker-compose)
+tags:
+  - name: cities
+  - name: weather
+paths:
+  /api/v1/cities:
+    get:
+      tags: [cities]
+      operationId: searchCities
+      summary: Busca ciudades por prefijo del nombre
+      description: |
+        Coincidencia por inicio del nombre, sin distinguir mayúsculas ni diacríticos.
+        Los nombres se devuelven en español cuando existen; si no, en su forma local.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Texto buscado. Se recortan los espacios de los extremos; mínimo 3 caracteres.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 100
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            maximum: 99
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        '200':
+          description: Página de resultados (puede estar vacía).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CitySearchPage'
+              examples:
+                cordoba:
+                  value:
+                    items:
+                      - { id: 3860259, name: Córdoba, province: Provincia de Córdoba, country: Argentina, latitude: -31.4135, longitude: -64.18105 }
+                      - { id: 2519240, name: Córdoba, province: Andalucía, country: España, latitude: 37.89155, longitude: -4.77275 }
+                    hasMore: true
+                empty:
+                  value:
+                    items: []
+                    hasMore: false
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '502':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '504':
+          $ref: '#/components/responses/ProviderTimeout'
+  /api/v1/nearest-city:
+    post:
+      tags: [cities]
+      operationId: findNearestCity
+      summary: Ciudad más cercana a la ubicación del usuario
+      description: |
+        Devuelve la ciudad más cercana a la ubicación recibida, con el mismo registro que devuelve
+        la búsqueda, y la distancia entre ambas. Solo considera localidades de 1 000 habitantes o
+        más (o capitales) a hasta 300 km; si no hay ninguna, responde 404 NO_CITY_FOUND.
+
+        La ubicación va en el cuerpo, no en la URL, para que no quede en logs de acceso. El
+        cliente la envía con precisión reducida a 2 decimales (~1 km) y el servidor la vuelve a
+        redondear antes de consultar al proveedor de localidades. Nunca se registra, se mide ni se
+        guarda.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLocation'
+            example: { latitude: -31.41, longitude: -64.18 }
+      responses:
+        '200':
+          description: Ciudad identificada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearestCity'
+              examples:
+                cordoba:
+                  value:
+                    city: { id: 3860259, name: Córdoba, province: Provincia de Córdoba, country: Argentina, latitude: -31.40648, longitude: -64.18853 }
+                    distance: 0.9
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '404':
+          description: No se encontró ninguna ciudad para la ubicación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { code: NO_CITY_FOUND }
+        '502':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '504':
+          $ref: '#/components/responses/ProviderTimeout'
+  /api/v1/current-weather:
+    get:
+      tags: [weather]
+      operationId: getCurrentWeather
+      summary: Clima actual más reciente en unas coordenadas
+      description: |
+        Se consulta con las coordenadas de una ciudad devuelta por la búsqueda. La respuesta no
+        repite la ciudad: el cliente ya la conoce por el resultado elegido.
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          description: Latitud en grados decimales (WGS84). METRIC → °.
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          x-unit: { METRIC: '°' }
+        - name: longitude
+          in: query
+          required: true
+          description: Longitud en grados decimales (WGS84). METRIC → °.
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          x-unit: { METRIC: '°' }
+      responses:
+        '200':
+          description: Clima actual. Los datos que el proveedor no informa se omiten.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentWeather'
+              examples:
+                complete:
+                  value:
+                    measurementSystem: METRIC
+                    observedAt: '2026-11-01T02:00:00Z'
+                    stale: false
+                    temperature: 20.8
+                    precipitation: 0.0
+                    windSpeed: 3.6
+                    windDirection: 198
+                    relativeHumidity: 69
+                    pressure: 1010.9
+                    visibility: 49.26
+                    condition: CLEAR
+                    isDay: false
+                partial:
+                  value:
+                    measurementSystem: METRIC
+                    observedAt: '2026-10-31T21:00:00Z'
+                    stale: true
+                    temperature: 18.1
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '502':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '504':
+          $ref: '#/components/responses/ProviderTimeout'
+  /api/v1/daily-forecast:
+    get:
+      tags: [weather]
+      operationId: getDailyForecast
+      summary: Pronóstico diario de 7 días en unas coordenadas
+      description: |
+        Pronóstico de hoy y los 6 días siguientes (004) para las coordenadas de una ciudad devuelta
+        por la búsqueda o por nearest-city. Nunca se consulta con la ubicación del usuario. Es
+        independiente de current-weather: cada uno puede fallar sin afectar al otro.
+
+        Los días siguen el calendario de la ciudad: `days[0]` es su fecha local en el momento de la
+        consulta ("Hoy"). Amanecer y atardecer van en hora local de la ciudad, no en UTC ni en la
+        del cliente. Los datos que el proveedor no informa se omiten. Si el proveedor no devuelve
+        ningún día, responde 502 PROVIDER_UNAVAILABLE.
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          description: Latitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+          x-unit: { METRIC: '°' }
+        - name: longitude
+          in: query
+          required: true
+          description: Longitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+          x-unit: { METRIC: '°' }
+      responses:
+        '200':
+          description: Pronóstico diario (entre 1 y 7 días). Los datos que el proveedor no informa se omiten.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyForecast'
+              examples:
+                complete:
+                  value:
+                    measurementSystem: METRIC
+                    days:
+                      - { date: '2026-12-04', condition: CLOUDY, temperatureMax: 24.8, temperatureMin: 14.8, precipitationProbability: 0, windSpeedMax: 18.0, windDirection: 32, uvIndex: 9, sunrise: '06:04', sunset: '20:09' }
+                      - { date: '2026-12-05', condition: CLOUDY, temperatureMax: 26.5, temperatureMin: 16.5, precipitationProbability: 11, windSpeedMax: 19.9, windDirection: 32, uvIndex: 9, sunrise: '06:04', sunset: '20:10' }
+                polarNight:
+                  value:
+                    measurementSystem: METRIC
+                    days:
+                      - { date: '2026-12-04', condition: SNOW, temperatureMax: -0.9, temperatureMin: -3.8, precipitationProbability: 84, windSpeedMax: 7.6, windDirection: 143, uvIndex: 0 }
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '502':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '504':
+          $ref: '#/components/responses/ProviderTimeout'
+components:
+  responses:
+    InvalidRequest:
+      description: Parámetros inválidos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { code: INVALID_REQUEST }
+    ProviderUnavailable:
+      description: El proveedor de datos no está disponible o respondió con error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { code: PROVIDER_UNAVAILABLE }
+    ProviderTimeout:
+      description: El proveedor de datos no respondió a tiempo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { code: PROVIDER_TIMEOUT }
+  schemas:
+    City:
+      type: object
+      required: [id, name, latitude, longitude]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador de la ciudad.
+        name:
+          type: string
+          description: Nombre en español si existe; si no, el local.
+        province:
+          type: string
+          description: Provincia o división administrativa equivalente. Se omite si no existe.
+        country:
+          type: string
+          description: País. Se omite si el proveedor no lo informa.
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Latitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          x-unit: { METRIC: '°' }
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Longitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          x-unit: { METRIC: '°' }
+    UserLocation:
+      type: object
+      required: [latitude, longitude]
+      additionalProperties: false
+      description: Ubicación aproximada del usuario, con precisión reducida a 2 decimales (~1 km).
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          description: Latitud en grados decimales (WGS84), redondeada a 2 decimales. METRIC → °.
+          x-unit: { METRIC: '°' }
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          description: Longitud en grados decimales (WGS84), redondeada a 2 decimales. METRIC → °.
+          x-unit: { METRIC: '°' }
+    NearestCity:
+      type: object
+      required: [city, distance]
+      additionalProperties: false
+      properties:
+        city:
+          $ref: '#/components/schemas/City'
+        distance:
+          type: number
+          format: double
+          minimum: 0
+          description: Distancia en línea recta entre la ubicación recibida y la ciudad, con 1 decimal. METRIC → km.
+          x-unit: { METRIC: km }
+    CitySearchPage:
+      type: object
+      required: [items, hasMore]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/City'
+        hasMore:
+          type: boolean
+          description: Indica si existen más resultados después de esta página.
+    MeasurementSystem:
+      type: string
+      enum: [METRIC]
+      description: Sistema de medida en que se expresan las magnitudes.
+    WeatherCondition:
+      type: string
+      enum: [CLEAR, PARTLY_CLOUDY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, THUNDERSTORM]
+      description: |
+        Categoría de la condición meteorológica (003, FR-003): la observada en el clima actual o la
+        más significativa del día en el pronóstico (004). Agrupa los códigos WMO
+        del proveedor: CLEAR 0-1, PARTLY_CLOUDY 2, CLOUDY 3, FOG 45 y 48, DRIZZLE 51-57,
+        RAIN 61-67 y 80-82, SNOW 71-77 y 85-86, THUNDERSTORM 95-99.
+    CurrentWeather:
+      type: object
+      required: [measurementSystem, stale]
+      additionalProperties: false
+      properties:
+        measurementSystem:
+          $ref: '#/components/schemas/MeasurementSystem'
+        observedAt:
+          type: string
+          format: date-time
+          description: Instante (UTC) al que corresponden los datos.
+        stale:
+          type: boolean
+          description: Verdadero si observedAt tiene más de 2 horas de antigüedad en el momento de la consulta.
+        temperature:
+          type: number
+          format: double
+          description: Temperatura del aire a 2 m. METRIC → °C.
+          x-unit: { METRIC: '°C' }
+        precipitation:
+          type: number
+          format: double
+          minimum: 0
+          description: Precipitación acumulada en el intervalo de 15 minutos previo a observedAt. METRIC → mm.
+          x-unit: { METRIC: mm }
+        windSpeed:
+          type: number
+          format: double
+          minimum: 0
+          description: Velocidad sostenida del viento a 10 m, sin ráfagas. METRIC → km/h.
+          x-unit: { METRIC: km/h }
+        windDirection:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 360
+          description: Dirección desde la que sopla el viento, en grados (0 = N, 90 = E).
+          x-unit: { METRIC: '°' }
+        relativeHumidity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: Humedad relativa a 2 m, en porcentaje.
+          x-unit: { METRIC: '%' }
+        pressure:
+          type: number
+          format: double
+          description: Presión atmosférica reducida al nivel del mar. METRIC → hPa.
+          x-unit: { METRIC: hPa }
+        visibility:
+          type: number
+          format: double
+          minimum: 0
+          description: Visibilidad. METRIC → km.
+          x-unit: { METRIC: km }
+        condition:
+          $ref: '#/components/schemas/WeatherCondition'
+        isDay:
+          type: boolean
+          description: |
+            Verdadero si en las coordenadas consultadas es de día en el instante observedAt
+            (entre la salida y la puesta del sol), según el proveedor.
+    DailyForecast:
+      type: object
+      required: [measurementSystem, days]
+      additionalProperties: false
+      properties:
+        measurementSystem:
+          $ref: '#/components/schemas/MeasurementSystem'
+        days:
+          type: array
+          minItems: 1
+          maxItems: 7
+          description: Días en orden cronológico, empezando por la fecha local actual de la ciudad.
+          items:
+            $ref: '#/components/schemas/ForecastDay'
+    ForecastDay:
+      type: object
+      required: [date]
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+          description: Fecha del día en el calendario local de la ciudad (sin zona horaria).
+        condition:
+          $ref: '#/components/schemas/WeatherCondition'
+        temperatureMax:
+          type: number
+          format: double
+          description: Temperatura máxima del aire a 2 m en el día local completo. METRIC → °C.
+          x-unit: { METRIC: '°C' }
+        temperatureMin:
+          type: number
+          format: double
+          description: Temperatura mínima del aire a 2 m en el día local completo. METRIC → °C.
+          x-unit: { METRIC: '°C' }
+        precipitationProbability:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: Probabilidad máxima de precipitación del día, en porcentaje.
+          x-unit: { METRIC: '%' }
+        windSpeedMax:
+          type: number
+          format: double
+          minimum: 0
+          description: Velocidad sostenida máxima del viento a 10 m en el día, sin ráfagas. METRIC → km/h.
+          x-unit: { METRIC: km/h }
+        windDirection:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 360
+          description: Dirección dominante del viento en el día, desde la que sopla, en grados (0 = N, 90 = E).
+          x-unit: { METRIC: '°' }
+        uvIndex:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            Índice UV máximo del día, redondeado al entero más cercano (las mitades hacia arriba).
+            Magnitud adimensional (escala de la OMS).
+          x-unit: { METRIC: '1' }
+        sunrise:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: |
+            Hora de amanecer en hora local de la ciudad (HH:mm, 24 h). Se omite si ese día el sol no
+            sale o no se pone (noche polar o sol de medianoche).
+        sunset:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: |
+            Hora de atardecer en hora local de la ciudad (HH:mm, 24 h). Se omite si ese día el sol no
+            se pone o no sale (sol de medianoche o noche polar).
+    Error:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum: [INVALID_REQUEST, PROVIDER_UNAVAILABLE, PROVIDER_TIMEOUT, NO_CITY_FOUND]

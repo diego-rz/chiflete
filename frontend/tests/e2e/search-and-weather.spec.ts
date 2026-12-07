@@ -15,7 +15,8 @@ test("buscar una ciudad, ver su clima, actualizarlo y cambiar de ciudad", async 
 
   // Elegir el primero cierra la lista y muestra el clima.
   await results.first().click();
-  await expect(page.getByRole("list")).toHaveCount(0);
+  // 004: el pronóstico también es una lista; se acota a los resultados de la búsqueda.
+  await expect(page.getByTestId("search-results").getByRole("list")).toHaveCount(0);
   const card = page.getByRole("region", { name: "Córdoba" });
   await expect(card).toContainText("20,8 °C");
   for (const value of ["0 mm", "3,6 km/h", "69 %", "1010,9 hPa", "49,3 km", "Hora de observación"]) {
@@ -37,7 +38,7 @@ test("buscar una ciudad, ver su clima, actualizarlo y cambiar de ciudad", async 
     await route.continue();
   });
   await searchBox.fill("rosario");
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   const newCard = page.getByRole("region", { name: "Rosario" });
   await expect(newCard).toContainText("Cargando…");
   await expect(page.getByText("20,8 °C")).toHaveCount(0);

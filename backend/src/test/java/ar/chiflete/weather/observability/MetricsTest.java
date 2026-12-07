@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import io.micrometer.core.instrument.Meter;
@@ -33,7 +34,8 @@ import io.micrometer.core.instrument.Timer;
 /**
  * Métricas por endpoint para comprobar volumen, latencia y tasa de error (FR-028c, SC-002,
  * SC-003), sin el texto buscado ni IPs en ninguna etiqueta (FR-028b). En 002, también para
- * nearest-city, sin la ubicación del usuario ni la credencial de GeoNames (FR-022, FR-020).
+ * nearest-city, sin la ubicación del usuario ni la credencial de GeoNames (FR-022, FR-020). En 004,
+ * también para el pronóstico diario, sin coordenadas en las etiquetas (FR-035).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -55,7 +57,13 @@ class MetricsTest {
     static void startProvider() throws IOException {
         provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         serve("/v1/search", "/openmeteo/search-cordoba.json");
-        serve("/v1/forecast", "/openmeteo/forecast-cordoba.json");
+        // La misma ruta sirve el clima actual y, si la consulta pide `daily`, el pronóstico (004).
+        byte[] current = fixture("/openmeteo/forecast-cordoba.json");
+        byte[] daily = fixture("/openmeteo/daily-cordoba.json");
+        provider.createContext("/v1/forecast", exchange -> {
+            String query = exchange.getRequestURI().getRawQuery();
+            respond(exchange, query != null && query.contains("daily=") ? daily : current);
+        });
         serve("/v1/get", "/openmeteo/get-cordoba.json");
         serve("/findNearbyPlaceNameJSON", "/geonames/nearby-cordoba.json");
         provider.start();
@@ -127,16 +135,44 @@ class MetricsTest {
                 .noneMatch(v -> v.toLowerCase().contains(SEARCH_TEXT) || v.contains(USER_IP));
     }
 
+    @Test
+    void dailyForecastHasItsOwnTimerAndNoCoordinatesInTags() throws Exception {
+        mvc.perform(get("/api/v1/daily-forecast").param("latitude", "-31.4135").param("longitude", "-64.18105")
+                .header("X-Forwarded-For", USER_IP))
+                .andExpect(status().isOk());
+
+        Timer daily = registry.find("http.server.requests").tag("uri", "/api/v1/daily-forecast")
+                .tag("status", "200").timer();
+        assertThat(daily).isNotNull();
+        assertThat(daily.count()).isGreaterThanOrEqualTo(1);
+        assertThat(daily.totalTime(TimeUnit.NANOSECONDS)).isPositive();
+
+        List<String> clientUris = registry.find("http.client.requests").meters().stream()
+                .map(m -> m.getId().getTag("uri")).toList();
+        assertThat(clientUris).contains("/v1/forecast?latitude={latitude}&longitude={longitude}"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+                + "wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset"
+                + "&timezone=auto&forecast_days=7");
+
+        assertThat(registry.getMeters().stream().flatMap(m -> m.getId().getTags().stream()).map(Tag::getValue))
+                .noneMatch(v -> v.contains("31.4") || v.contains("64.1") || v.contains(USER_IP));
+    }
+
     private static void serve(String path, String fixture) throws IOException {
-        byte[] body;
-        try (InputStream in = MetricsTest.class.getResourceAsStream(fixture)) {
-            body = in.readAllBytes();
+        byte[] body = fixture(fixture);
+        provider.createContext(path, exchange -> respond(exchange, body));
+    }
+
+    private static byte[] fixture(String path) throws IOException {
+        try (InputStream in = MetricsTest.class.getResourceAsStream(path)) {
+            return in.readAllBytes();
         }
-        provider.createContext(path, exchange -> {
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
+    }
+
+    private static void respond(HttpExchange exchange, byte[] body) throws IOException {
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
     }
 }

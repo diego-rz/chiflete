@@ -16,7 +16,7 @@ type ErrorBody = components["schemas"]["Error"];
 
 export const BACKEND_TIMEOUT_MS = 5000;
 
-export type Operation = "SEARCH" | "CURRENT_WEATHER" | "NEAREST_CITY";
+export type Operation = "SEARCH" | "CURRENT_WEATHER" | "NEAREST_CITY" | "DAILY_FORECAST";
 
 /** Petición con cuerpo JSON (002: `POST /api/v1/nearest-city`, research R10). */
 export interface BackendRequestInit {

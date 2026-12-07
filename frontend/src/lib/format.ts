@@ -56,3 +56,27 @@ export function formatDistance(distance: number): string {
   if (distance < 1) return t("location.distanceUnderOne");
   return `${t("location.distancePrefix")} ${formatNumber(Math.round(distance))} ${t("unit.kilometers")} ${t("location.distanceSuffix")}`;
 }
+
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+type Weekday = (typeof WEEKDAYS)[number];
+
+const SHORT_WEEKDAYS = WEEKDAYS.map((day) => `weekday.short.${day}` as const) satisfies readonly MessageKey[];
+const LONG_WEEKDAYS = WEEKDAYS.map((day) => `weekday.long.${day}` as const) satisfies readonly MessageKey[];
+
+/**
+ * Nombre de un día del pronóstico (004, FR-013, research R8): "Hoy" para el primero y, para los
+ * demás, el día de la semana del catálogo con el número de día ("Mié 9" visible y "Miércoles 9"
+ * para tecnologías de asistencia). La fecha `YYYY-MM-DD` es del calendario de la ciudad y se
+ * interpreta como fecha de calendario en UTC: la zona del dispositivo nunca la desplaza (FR-006a).
+ */
+export function forecastDayLabel(date: string, index: number): { short: string; long: string } {
+  if (index === 0) return { short: t("forecast.today"), long: t("forecast.today") };
+  const [year, month, day] = date.split("-").map(Number);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  const weekday = calendarDate.getUTCDay() as Weekday;
+  const dayOfMonth = calendarDate.getUTCDate();
+  return {
+    short: `${t(SHORT_WEEKDAYS[weekday])} ${dayOfMonth}`,
+    long: `${t(LONG_WEEKDAYS[weekday])} ${dayOfMonth}`,
+  };
+}

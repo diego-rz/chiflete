@@ -15,6 +15,8 @@ type WeatherCondition = components["schemas"]["WeatherCondition"];
 type NearestCity = components["schemas"]["NearestCity"];
 type UserLocation = components["schemas"]["UserLocation"];
 type ErrorBody = components["schemas"]["Error"];
+type DailyForecast = components["schemas"]["DailyForecast"];
+type ForecastDay = components["schemas"]["ForecastDay"];
 
 const cities = [
   { id: 3860259, name: "Córdoba", province: "Provincia de Córdoba", country: "Argentina", latitude: -31.4135, longitude: -64.18105 },
@@ -47,6 +49,15 @@ const cities = [
   { id: 3936456, name: "Lima", province: "Lima", country: "Perú", latitude: -12.04318, longitude: -77.02824 },
   { id: 3432043, name: "La Plata", province: "Provincia de Buenos Aires", country: "Argentina", latitude: -34.92145, longitude: -57.95453 },
   { id: 3429886, name: "Posadas", province: "Provincia de Misiones", country: "Argentina", latitude: -27.36708, longitude: -55.89608 },
+  // 004: pronóstico diario (ninguna empieza por "San" ni "Cor", para no alterar las cuentas de 001).
+  { id: 1850147, name: "Tokio", province: "Tokio", country: "Japón", latitude: 35.6895, longitude: 139.69171 },
+  { id: 2729907, name: "Longyearbyen", province: "Svalbard", country: "Noruega", latitude: 78.22, longitude: 15.65 },
+  { id: 3833883, name: "Trelew", province: "Provincia del Chubut", country: "Argentina", latitude: -43.24895, longitude: -65.30505 },
+  // 004: errores independientes (quickstart §2). Paraná: falla el pronóstico; Resistencia: falla el
+  // clima actual; Formosa: fallan los dos.
+  { id: 3841956, name: "Paraná", province: "Provincia de Entre Ríos", country: "Argentina", latitude: -31.73197, longitude: -60.5238 },
+  { id: 3839307, name: "Resistencia", province: "Provincia del Chaco", country: "Argentina", latitude: -27.46056, longitude: -58.98389 },
+  { id: 3433955, name: "Formosa", province: "Provincia de Formosa", country: "Argentina", latitude: -26.17753, longitude: -58.17814 },
   // Nombres largos para comprobar que se ajustan a 320 px sin scroll horizontal.
   {
     id: 2644418,
@@ -130,6 +141,106 @@ const weatherByCityId = new Map<number, CurrentWeather>([
   [3936456, conditionWeather("FOG", true)],
   [3432043, conditionWeather("DRIZZLE", true)],
   [3429886, conditionWeather("THUNDERSTORM", false)],
+  // 004: clima actual normal para las ciudades del pronóstico.
+  [1850147, conditionWeather("CLOUDY", false)],
+  [2729907, conditionWeather("SNOW", false)],
+  [3833883, conditionWeather("CLEAR", true)],
+  [3841956, conditionWeather("PARTLY_CLOUDY", true)],
+]);
+
+/** 004: ciudades cuyo clima actual o cuyo pronóstico responden 502 (quickstart §2). */
+const currentWeatherDown = new Set([3839307, 3433955]);
+const dailyForecastDown = new Set([3841956, 3433955]);
+
+/** Días con fechas consecutivas desde `first`; cada día añade sus datos a la fecha. */
+function days(first: string, values: Omit<ForecastDay, "date">[]): ForecastDay[] {
+  const start = Date.parse(`${first}T00:00:00Z`);
+  return values.map((day, i) => ({ date: new Date(start + i * 86_400_000).toISOString().slice(0, 10), ...day }));
+}
+
+/**
+ * Pronóstico por defecto para cualquier otra coordenada (004): fechas fijas del 4 al 10 de
+ * diciembre de 2026, siete de las ocho condiciones (la tormenta está en Córdoba), valores con un
+ * decimal y UV 6, 8 y 11 para cubrir los niveles que no tienen las demás ciudades.
+ */
+const defaultForecast = {
+  measurementSystem: "METRIC",
+  days: days("2026-12-04", [
+    { condition: "CLEAR", temperatureMax: 27.4, temperatureMin: 13.2, precipitationProbability: 0, windSpeedMax: 12.3, windDirection: 45, uvIndex: 11, sunrise: "06:10", sunset: "20:05" },
+    { condition: "PARTLY_CLOUDY", temperatureMax: 25.1, temperatureMin: 14.6, precipitationProbability: 10, windSpeedMax: 15.8, windDirection: 90, uvIndex: 8, sunrise: "06:10", sunset: "20:06" },
+    { condition: "CLOUDY", temperatureMax: 22.7, temperatureMin: 15.3, precipitationProbability: 25, windSpeedMax: 18.4, windDirection: 135, uvIndex: 6, sunrise: "06:10", sunset: "20:07" },
+    { condition: "FOG", temperatureMax: 19.9, temperatureMin: 12.1, precipitationProbability: 30, windSpeedMax: 5.2, windDirection: 180, uvIndex: 3, sunrise: "06:11", sunset: "20:07" },
+    { condition: "DRIZZLE", temperatureMax: 18.6, temperatureMin: 11.8, precipitationProbability: 55, windSpeedMax: 9.6, windDirection: 225, uvIndex: 2, sunrise: "06:11", sunset: "20:08" },
+    { condition: "RAIN", temperatureMax: 16.2, temperatureMin: 10.4, precipitationProbability: 85, windSpeedMax: 24.5, windDirection: 270, uvIndex: 1, sunrise: "06:11", sunset: "20:09" },
+    { condition: "SNOW", temperatureMax: 2.3, temperatureMin: -4.7, precipitationProbability: 70, windSpeedMax: 31.1, windDirection: 315, uvIndex: 0, sunrise: "06:12", sunset: "20:09" },
+  ]),
+} satisfies DailyForecast;
+
+const forecastByCityId = new Map<number, DailyForecast>([
+  // Córdoba: los valores de backend/src/test/resources/openmeteo/daily-cordoba.json.
+  [
+    3860259,
+    {
+      measurementSystem: "METRIC",
+      days: days("2026-12-04", [
+        { condition: "CLOUDY", temperatureMax: 24.3, temperatureMin: 14.8, precipitationProbability: 0, windSpeedMax: 16.6, windDirection: 30, uvIndex: 9, sunrise: "06:04", sunset: "20:09" },
+        { condition: "CLOUDY", temperatureMax: 26.6, temperatureMin: 16.7, precipitationProbability: 11, windSpeedMax: 18.6, windDirection: 29, uvIndex: 9, sunrise: "06:04", sunset: "20:10" },
+        { condition: "PARTLY_CLOUDY", temperatureMax: 31, temperatureMin: 16.7, precipitationProbability: 20, windSpeedMax: 16.2, windDirection: 53, uvIndex: 10, sunrise: "06:04", sunset: "20:11" },
+        { condition: "DRIZZLE", temperatureMax: 31.8, temperatureMin: 18.9, precipitationProbability: 41, windSpeedMax: 12.1, windDirection: 16, uvIndex: 10, sunrise: "06:04", sunset: "20:12" },
+        { condition: "DRIZZLE", temperatureMax: 28.1, temperatureMin: 18.3, precipitationProbability: 76, windSpeedMax: 11.8, windDirection: 5, uvIndex: 9, sunrise: "06:04", sunset: "20:12" },
+        { condition: "THUNDERSTORM", temperatureMax: 27.3, temperatureMin: 18.6, precipitationProbability: 69, windSpeedMax: 11.6, windDirection: 205, uvIndex: 10, sunrise: "06:04", sunset: "20:13" },
+        { condition: "CLOUDY", temperatureMax: 28.2, temperatureMin: 17.3, precipitationProbability: 38, windSpeedMax: 10.6, windDirection: 177, uvIndex: 4, sunrise: "06:05", sunset: "20:14" },
+      ]),
+    } satisfies DailyForecast,
+  ],
+  // Tokio: fecha local adelantada (daily-tokyo.json): "Hoy" es el 5 de diciembre.
+  [
+    1850147,
+    {
+      measurementSystem: "METRIC",
+      days: days("2026-12-05", [
+        { condition: "CLOUDY", temperatureMax: 16.3, temperatureMin: 5.2, precipitationProbability: 3, windSpeedMax: 4.4, windDirection: 353, uvIndex: 3, sunrise: "06:35", sunset: "16:27" },
+        { condition: "DRIZZLE", temperatureMax: 15.2, temperatureMin: 9.6, precipitationProbability: 59, windSpeedMax: 6, windDirection: 351, uvIndex: 2, sunrise: "06:36", sunset: "16:27" },
+        { condition: "RAIN", temperatureMax: 12.2, temperatureMin: 10.6, precipitationProbability: 84, windSpeedMax: 7.5, windDirection: 348, uvIndex: 1, sunrise: "06:37", sunset: "16:27" },
+        { condition: "DRIZZLE", temperatureMax: 15.8, temperatureMin: 10.6, precipitationProbability: 80, windSpeedMax: 9.3, windDirection: 344, uvIndex: 3, sunrise: "06:38", sunset: "16:27" },
+        { condition: "RAIN", temperatureMax: 13.6, temperatureMin: 10.5, precipitationProbability: 62, windSpeedMax: 7.8, windDirection: 353, uvIndex: 0, sunrise: "06:38", sunset: "16:27" },
+        { condition: "RAIN", temperatureMax: 10.5, temperatureMin: 7.3, precipitationProbability: 57, windSpeedMax: 12.9, windDirection: 327, uvIndex: 0, sunrise: "06:39", sunset: "16:27" },
+        { condition: "CLOUDY", temperatureMax: 11.9, temperatureMin: 7.3, precipitationProbability: 36, windSpeedMax: 8.7, windDirection: 288, uvIndex: 1, sunrise: "06:40", sunset: "16:27" },
+      ]),
+    } satisfies DailyForecast,
+  ],
+  // Longyearbyen: noche polar (daily-longyearbyen-polar-night.json): sin amanecer ni atardecer.
+  [
+    2729907,
+    {
+      measurementSystem: "METRIC",
+      days: days("2026-12-04", [
+        { condition: "SNOW", temperatureMax: -0.9, temperatureMin: -3.8, precipitationProbability: 84, windSpeedMax: 7.6, windDirection: 142, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -1.1, temperatureMin: -7.9, precipitationProbability: 73, windSpeedMax: 9.4, windDirection: 142, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -4.7, temperatureMin: -7.9, precipitationProbability: 37, windSpeedMax: 7.7, windDirection: 141, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -1.3, temperatureMin: -4.6, precipitationProbability: 47, windSpeedMax: 14.1, windDirection: 26, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -0.5, temperatureMin: -3.1, precipitationProbability: 25, windSpeedMax: 16.5, windDirection: 113, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -0.5, temperatureMin: -2.9, precipitationProbability: 53, windSpeedMax: 25.1, windDirection: 132, uvIndex: 0 },
+        { condition: "SNOW", temperatureMax: -2.4, temperatureMin: -10.2, precipitationProbability: 32, windSpeedMax: 23.6, windDirection: 99, uvIndex: 0 },
+      ]),
+    } satisfies DailyForecast,
+  ],
+  // Trelew: datos ausentes (FR-014, FR-015) y ceros que no son ausentes.
+  [
+    3833883,
+    {
+      measurementSystem: "METRIC",
+      days: days("2026-12-04", [
+        { condition: "CLEAR", temperatureMax: 26.1, temperatureMin: 11.4, precipitationProbability: 0, windSpeedMax: 0, windDirection: 0, uvIndex: 10, sunrise: "06:02", sunset: "20:44" },
+        { temperatureMax: 23.5, precipitationProbability: 15, windSpeedMax: 35.2, windDirection: 250, sunrise: "06:02", sunset: "20:45" },
+        { condition: "PARTLY_CLOUDY", temperatureMax: 21.8, temperatureMin: 9.7, precipitationProbability: 5, windSpeedMax: 28.9, uvIndex: 9, sunrise: "06:02" },
+        { condition: "CLOUDY", temperatureMax: 19.4, temperatureMin: 10.2, precipitationProbability: 20, windSpeedMax: 22.1, windDirection: 225, uvIndex: 7, sunrise: "06:02", sunset: "20:47" },
+        { condition: "RAIN", temperatureMax: 17.6, temperatureMin: 9.1, precipitationProbability: 65, windSpeedMax: 30.4, windDirection: 200, uvIndex: 5, sunrise: "06:02", sunset: "20:48" },
+        { condition: "CLEAR", temperatureMax: 24.9, temperatureMin: 8.5, precipitationProbability: 0, windSpeedMax: 18.7, windDirection: 270, uvIndex: 10, sunrise: "06:02", sunset: "20:49" },
+        { condition: "PARTLY_CLOUDY", temperatureMax: 25.3, temperatureMin: 12, precipitationProbability: 10, windSpeedMax: 20.6, windDirection: 290, uvIndex: 9, sunrise: "06:02", sunset: "20:49" },
+      ]),
+    } satisfies DailyForecast,
+  ],
 ]);
 
 /** Clima completo con la condición indicada; sin `isDay` si no se indica (003). */
@@ -214,6 +325,13 @@ async function nearestCity(req: IncomingMessage, res: ServerResponse): Promise<v
   return json(res, match.status, match.body);
 }
 
+/** La ciudad de las coordenadas de la consulta, si es una de las simuladas. */
+function cityAt(params: URLSearchParams): City | undefined {
+  const latitude = Number(params.get("latitude"));
+  const longitude = Number(params.get("longitude"));
+  return cities.find((c) => c.latitude === latitude && c.longitude === longitude);
+}
+
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
@@ -239,10 +357,14 @@ createServer((req, res) => {
     return;
   }
   if (url.pathname === "/api/v1/current-weather") {
-    const latitude = Number(params.get("latitude"));
-    const longitude = Number(params.get("longitude"));
-    const city = cities.find((c) => c.latitude === latitude && c.longitude === longitude);
+    const city = cityAt(params);
+    if (city !== undefined && currentWeatherDown.has(city.id)) return json(res, 502, providerDown);
     return json(res, 200, (city && weatherByCityId.get(city.id)) ?? defaultWeather);
+  }
+  if (url.pathname === "/api/v1/daily-forecast") {
+    const city = cityAt(params);
+    if (city !== undefined && dailyForecastDown.has(city.id)) return json(res, 502, providerDown);
+    return json(res, 200, (city && forecastByCityId.get(city.id)) ?? defaultForecast);
   }
   return json(res, 400, { code: "INVALID_REQUEST" });
 }).listen(port, "127.0.0.1");

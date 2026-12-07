@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { CitySearch } from "@/components/CitySearch";
+import { DailyForecast, type DailyForecastView } from "@/components/DailyForecast";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { LocateButton } from "@/components/LocateButton";
 import { LocationMessage } from "@/components/LocationMessage";
@@ -14,6 +15,7 @@ import { useLatestRequest } from "@/lib/use-latest-request";
 type City = components["schemas"]["City"];
 type CurrentWeather = components["schemas"]["CurrentWeather"];
 type NearestCity = components["schemas"]["NearestCity"];
+type Forecast = components["schemas"]["DailyForecast"];
 
 /** `distance` solo existe si la ciudad se identificó por ubicación (002, FR-011a). */
 type WeatherState =
@@ -21,6 +23,13 @@ type WeatherState =
   | { status: "loading"; city: City; distance?: number }
   | { status: "loaded"; city: City; distance?: number; weather: CurrentWeather }
   | { status: "error"; city: City; distance?: number };
+
+/**
+ * Pronóstico diario (004, data-model.md "ForecastState"): independiente del clima actual, con su
+ * propia petición, para que el fallo o la demora de uno no afecte al otro (FR-019). `generation`
+ * aumenta con cada pronóstico recibido.
+ */
+type ForecastState = { status: "idle" } | ({ city: City } & DailyForecastView);
 
 /** Detección de la ubicación (002, data-model.md). */
 type LocationState =
@@ -63,6 +72,9 @@ export default function Home() {
   /** Generación de la detección en curso: si cambia, su resultado se descarta (FR-006). */
   const locationRun = useRef(0);
   const { run, cancel } = useLatestRequest();
+  const [forecast, setForecast] = useState<ForecastState>({ status: "idle" });
+  const forecastRequest = useLatestRequest();
+  const forecastGeneration = useRef(0);
 
   /** El usuario escribe o elige una ciudad: prevalece sobre una detección pendiente (FR-006). */
   function discardLocation() {
@@ -72,7 +84,13 @@ export default function Home() {
 
   function selectCity(city: City) {
     discardLocation();
-    loadWeather(city);
+    loadCity(city);
+  }
+
+  /** Clima actual y pronóstico de la ciudad, en paralelo (004, research R9). */
+  function loadCity(city: City, distance?: number) {
+    loadWeather(city, distance);
+    loadForecast(city);
   }
 
   async function locateUser() {
@@ -86,14 +104,17 @@ export default function Home() {
       const nearest = await fetchNearestCity(userLocation);
       if (!current()) return;
       setLocation({ status: "idle" });
-      loadWeather(nearest.city, nearest.distance);
+      loadCity(nearest.city, nearest.distance);
     } catch (error) {
       if (!current()) return;
       // Sin ciudad no se muestra clima (FR-011b, FR-012 a FR-014). 404 = ninguna ciudad a 300 km o
       // menos; cualquier otro fallo, incluido uno de red, es "Error interno". Todos se reintentan
       // pulsando de nuevo y se borran al escribir (FR-016, FR-017).
+      // El pronóstico solo se muestra con la ficha: desaparece con ella (004, FR-017a).
       cancel();
       setState({ status: "idle" });
+      forecastRequest.cancel();
+      setForecast({ status: "idle" });
       if (isLocateError(error)) setLocation({ status: error });
       else if (error instanceof NearestCityError && error.status === 404) setLocation({ status: "noCity" });
       else setLocation({ status: "error" });
@@ -112,6 +133,25 @@ export default function Home() {
       },
       (weather) => setState({ status: "loaded", city, distance, weather }),
       () => setState({ status: "error", city, distance }),
+    );
+  }
+
+  /** Siempre con las coordenadas de la ciudad, nunca con la ubicación del usuario (004, FR-032). */
+  function loadForecast(city: City) {
+    // Pasa a "cargando" sin datos anteriores (FR-017, FR-018a).
+    setForecast({ status: "loading", city });
+    const params = new URLSearchParams({ latitude: String(city.latitude), longitude: String(city.longitude) });
+    forecastRequest.run(
+      async (signal) => {
+        const response = await fetch(`/api/daily-forecast?${params.toString()}`, { signal });
+        if (!response.ok) throw new Error(String(response.status));
+        return (await response.json()) as Forecast;
+      },
+      (days) => {
+        forecastGeneration.current += 1;
+        setForecast({ status: "loaded", city, forecast: days, generation: forecastGeneration.current });
+      },
+      () => setForecast({ status: "error", city }),
     );
   }
 
@@ -139,10 +179,15 @@ export default function Home() {
           <WeatherScene
             view={state}
             onRefresh={() => {
-              if (state.status !== "idle") loadWeather(state.city, state.distance);
+              if (state.status !== "idle") loadCity(state.city, state.distance);
             }}
           />
         </div>
+        {/* Debajo de la escena, sobre el fondo del tema, y solo con la ficha (004, FR-009, FR-017a). */}
+        {state.status !== "idle" && forecast.status !== "idle" && (
+          // "Reintentar" pide solo el pronóstico de la misma ciudad; el clima no cambia (FR-021).
+          <DailyForecast state={forecast} onRetry={() => loadForecast(forecast.city)} />
+        )}
       </main>
       {/* Fuera de la escena, sobre el fondo del tema (FR-019). */}
       <footer className="mx-auto w-full max-w-xl px-4 pt-3 pb-5 text-sm text-muted">

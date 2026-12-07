@@ -28,7 +28,7 @@ import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 
 /**
  * Los fallos de Open-Meteo se traducen a excepciones de puerto sin detalles del proveedor ni de
- * la petición (FR-022a, FR-023, Principio V). Cubre los dos adaptadores.
+ * la petición (FR-022a, FR-023, Principio V). Cubre los tres adaptadores.
  */
 class ProviderFailuresTest {
 
@@ -63,6 +63,13 @@ class ProviderFailuresTest {
     @MethodSource("failures")
     void weatherProviderTranslatesFailures(String name, ResponseCreator response, Class<? extends Throwable> expected) {
         assertTranslated(response, expected, client -> new OpenMeteoWeatherProvider(client).current(999, 0));
+    }
+
+    @ParameterizedTest(name = "pronóstico: {0}")
+    @MethodSource("failures")
+    void dailyForecastProviderTranslatesFailures(String name, ResponseCreator response,
+            Class<? extends Throwable> expected) {
+        assertTranslated(response, expected, client -> new OpenMeteoDailyForecastProvider(client).daily(999, 0));
     }
 
     private static void assertTranslated(ResponseCreator response, Class<? extends Throwable> expected,

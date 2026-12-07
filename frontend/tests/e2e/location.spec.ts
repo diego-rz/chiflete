@@ -84,7 +84,7 @@ test("con una pulsación se ve el clima de la ciudad más cercana y su distancia
 
   // Elegir otra ciudad escribiendo quita la distancia.
   await page.getByLabel("Buscar ciudad").fill("rosario");
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   const rosario = page.getByRole("region", { name: "Rosario" });
   await expect(rosario).toContainText("17,3 °C");
   await expect(page.getByText(/de tu ubicación/)).toHaveCount(0);
@@ -153,4 +153,70 @@ test("si el proveedor falla se muestra Error interno y se puede reintentar (FR-0
   await locateButton(page).click();
   await expect(page.getByRole("region", { name: "Córdoba" })).toContainText("A 2 km de tu ubicación");
   await expect(page.getByText("Error interno")).toHaveCount(0);
+});
+
+test("el clima y el pronóstico por ubicación se piden con las coordenadas de la ciudad (004, FR-032)", async ({
+  page,
+  context,
+}) => {
+  await shareLocation(context, CORDOBA);
+  const sent: { url: URL; body: string | null }[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/") && url.pathname !== "/api/nearest-city") {
+      sent.push({ url, body: request.postData() });
+    }
+  });
+  await page.goto("/");
+
+  await locateButton(page).click();
+  await expect(page.getByRole("region", { name: "Próximos días" }).getByRole("listitem")).toHaveCount(7);
+  await expect(page.getByRole("region", { name: "Córdoba" })).toContainText("20,8 °C");
+
+  const paths = sent.map(({ url }) => url.pathname).sort();
+  expect(paths).toEqual(["/api/current-weather", "/api/daily-forecast"]);
+  // Valores numéricos, no subcadenas: -64.18 es prefijo de -64.18105.
+  const user = [CORDOBA.latitude, CORDOBA.longitude, -31.42, -64.18];
+  for (const { url, body } of sent) {
+    const latitude = Number(url.searchParams.get("latitude"));
+    const longitude = Number(url.searchParams.get("longitude"));
+    expect(latitude).toBe(-31.4135);
+    expect(longitude).toBe(-64.18105);
+    expect(user).not.toContain(latitude);
+    expect(user).not.toContain(longitude);
+    expect(body ?? "").toBe("");
+  }
+});
+
+test("si se deniega el permiso con Córdoba en pantalla, el pronóstico desaparece con la ficha (004, FR-017a)", async ({
+  page,
+}) => {
+  // La primera detección da Córdoba; la segunda, permiso denegado.
+  await page.addInitScript((position) => {
+    let calls = 0;
+    const fake: Pick<Geolocation, "getCurrentPosition"> = {
+      getCurrentPosition: (success, failure) => {
+        calls += 1;
+        if (calls === 1) {
+          success({ coords: position, timestamp: Date.now() } as GeolocationPosition);
+        } else {
+          failure?.({ code: 1, message: "", PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+        }
+      },
+    };
+    Object.defineProperty(navigator, "geolocation", { value: fake, configurable: true });
+  }, CORDOBA);
+  await page.goto("/");
+
+  await locateButton(page).click();
+  const forecast = page.getByRole("region", { name: "Próximos días" });
+  await expect(forecast.getByRole("listitem")).toHaveCount(7);
+  await expect(page.getByRole("region", { name: "Córdoba" })).toBeVisible();
+
+  await locateButton(page).click();
+  await expect(
+    page.getByText("No pudimos usar tu ubicación porque no diste permiso. Puedes buscar la ciudad escribiendo."),
+  ).toBeVisible();
+  await expect(forecast).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Córdoba" })).toHaveCount(0);
 });
