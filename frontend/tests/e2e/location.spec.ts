@@ -84,7 +84,7 @@ test("con una pulsación se ve el clima de la ciudad más cercana y su distancia
 
   // Elegir otra ciudad escribiendo quita la distancia.
   await page.getByLabel("Buscar ciudad").fill("rosario");
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   const rosario = page.getByRole("region", { name: "Rosario" });
   await expect(rosario).toContainText("17,3 °C");
   await expect(page.getByText(/de tu ubicación/)).toHaveCount(0);

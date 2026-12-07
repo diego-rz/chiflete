@@ -17,7 +17,7 @@ async function expectNoViolations(page: Page, state: string) {
 
 async function choose(page: Page, query: string) {
   await page.getByLabel("Buscar ciudad").fill(query);
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   await expect(page.getByText("Hora de observación")).toBeVisible();
   // El fundido de la escena (400 ms) no debe cambiar el resultado de la auditoría.
   await page.waitForTimeout(500);

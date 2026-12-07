@@ -283,19 +283,19 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T033 [P] [US2] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts` con el bloque "índice UV" (research R4, R5):
+- [X] T033 [P] [US2] Ampliar `frontend/tests/unit/lib/weather-presentation.test.ts` con el bloque "índice UV" (research R4, R5):
   - **Niveles**: `uvLevelOf` en 0, 2 → `LOW`; 3, 5 → `MODERATE`; 6, 7 → `HIGH`; 8, 10 → `VERY_HIGH`; 11, 15 → `EXTREME`.
   - **Cobertura de tipos**: `uvReferenceColors` y `uvBadgeColors` cubren los 5 niveles.
   - **Matiz**: `|oklchHue(fill) − oklchHue(referencia)|` ≤ 10° (diferencia circular) para cada nivel (FR-012b).
   - **Texto**: `contrastRatio(text, fill)` ≥ 4,5 para cada nivel.
   - **Borde**: `contrastRatio(themeTokens[tema].ink, themeTokens[tema].background)` ≥ 3 y `contrastRatio(themeTokens[tema].ink, themeTokens[tema].surface)` ≥ 3, para `light` y `dark` (superficies de research R6).
-- [ ] T034 [P] [US2] Prueba `frontend/tests/unit/components/UvBadge.test.tsx`:
+- [X] T034 [P] [US2] Prueba `frontend/tests/unit/components/UvBadge.test.tsx`:
   - `uvIndex` 9 muestra "9" y "Muy alto";
   - el relleno y el color del texto son los de `uvBadgeColors.VERY_HIGH` (estilo en línea o variables CSS);
   - el borde usa `var(--ink)`;
   - el texto accesible incluye "Índice UV", el número y el nivel;
   - `uvIndex` ausente → "-" sin etiqueta ni color.
-- [ ] T035 [P] [US2] Prueba `frontend/tests/unit/components/ForecastDayRow.test.tsx` (research R7):
+- [X] T035 [P] [US2] Prueba `frontend/tests/unit/components/ForecastDayRow.test.tsx` (research R7):
   - **Disclosure**: la fila es un `button` con `aria-expanded="false"` y `aria-controls` apuntando al detalle (`hidden`).
   - **Desplegar**: clic → `aria-expanded="true"`; el detalle muestra:
     - "Viento máximo" con "18 km/h" y "NE" (con `toCardinal`);
@@ -305,7 +305,7 @@ description: "Task list for feature 004-daily-forecast"
   - **Teclado**: Enter y Espacio alternan el estado.
   - **Ausentes**: sin `sunrise`/`sunset` → "-"; sin `windDirection` → "-"; sin `condition` → `NoConditionIcon` y "-" en el resumen (FR-014).
   - **Tamaño**: la fila mide ≥ 44 px de alto (clase `min-h-11` o equivalente).
-- [ ] T036 [P] [US2] Añadir el bloque US2 a `frontend/tests/e2e/forecast.spec.ts`:
+- [X] T036 [P] [US2] Añadir el bloque US2 a `frontend/tests/e2e/forecast.spec.ts`:
   - **Córdoba**: desplegar "Hoy" muestra viento, UV con la etiqueta y su nivel, y amanecer/atardecer con "hora local de la ciudad".
   - **Varias abiertas**: desplegar una segunda fila no pliega la primera.
   - **Teclado**: Tab hasta una fila, Enter despliega y Enter pliega, con foco visible.
@@ -317,20 +317,20 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Implementation for User Story 2
 
-- [ ] T037 [US2] Añadir a `frontend/src/lib/weather-presentation.ts` (para que pase T033):
+- [X] T037 [US2] Añadir a `frontend/src/lib/weather-presentation.ts` (para que pase T033):
   - `UvLevel`, `uvLevelOf`;
   - `uvReferenceColors` (valores de research R5, o de T004 si cambiaron);
   - `uvBadgeColors` (research R5, recalculada en T004): LOW `{ fill: "#53b732", text: "#0f2433" }`, MODERATE `{ fill: "#f8f100", text: "#0f2433" }`, HIGH `{ fill: "#efa000", text: "#0f2433" }`, VERY_HIGH `{ fill: "#de0029", text: "#ffffff" }`, EXTREME `{ fill: "#c578a9", text: "#0f2433" }`.
 
   Si T004 cambió las referencias, usar la tabla recalculada.
-- [ ] T038 [US2] Añadir a `frontend/src/i18n/messages/es.json`:
+- [X] T038 [US2] Añadir a `frontend/src/i18n/messages/es.json`:
   - `forecast.windMax` "Viento máximo", `forecast.windDirection` "Dirección dominante del viento";
   - `forecast.uv` "Índice UV";
   - `forecast.sunrise` "Amanecer", `forecast.sunset` "Atardecer", `forecast.localTime` "hora local de la ciudad";
   - `uvLevel.LOW` "Bajo", `uvLevel.MODERATE` "Moderado", `uvLevel.HIGH` "Alto", `uvLevel.VERY_HIGH` "Muy alto", `uvLevel.EXTREME` "Extremo".
 
   Crear `frontend/src/components/UvBadge.tsx`: etiqueta en línea con `background-color`/`color` de `uvBadgeColors`, `border` de 1,5 px `var(--ink)`, radio de 003 y texto "número + nivel". Debe pasar T034.
-- [ ] T039 [US2] Convertir el resumen de `frontend/src/components/ForecastDayRow.tsx` en un disclosure (research R7) para que pasen T035 y T036:
+- [X] T039 [US2] Convertir el resumen de `frontend/src/components/ForecastDayRow.tsx` en un disclosure (research R7) para que pasen T035 y T036:
   - `<button type="button" aria-expanded aria-controls>` de ancho completo y `min-h-11`;
   - detalle con `hidden` cuando está plegado y lista de pares etiqueta/valor (viento + cardinal, `UvBadge`, amanecer y atardecer + `forecast.localTime`);
   - estado local con `useState(false)`;

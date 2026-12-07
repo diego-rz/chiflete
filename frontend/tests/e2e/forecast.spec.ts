@@ -145,3 +145,146 @@ for (const timezoneId of ["America/Argentina/Buenos_Aires", "Pacific/Honolulu"])
     });
   });
 }
+
+/** Botón de la fila `index` (todo el resumen del día) y su detalle. */
+function day(page: Page, index: number) {
+  const item = forecastSection(page).getByRole("listitem").nth(index);
+  return { item, button: item.getByRole("button") };
+}
+
+test.describe("US2: detalle de un día", () => {
+  test("Córdoba: Hoy se despliega con viento, UV y amanecer/atardecer, y se pliega", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "cordoba", "Córdoba");
+    const today = day(page, 0);
+    await expect(today.button).toHaveAttribute("aria-expanded", "false");
+    const detail = page.locator(`#${await today.button.getAttribute("aria-controls")}`);
+    await expect(detail).toBeHidden();
+    await expect(today.item.getByText("Viento máximo")).toBeHidden();
+
+    await today.button.click();
+
+    await expect(today.button).toHaveAttribute("aria-expanded", "true");
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText("Viento máximo");
+    await expect(detail).toContainText("16,6 km/h");
+    await expect(detail).toContainText("NE");
+    const badge = detail.getByTestId("uv-badge");
+    await expect(badge).toContainText("9");
+    await expect(badge).toContainText("Muy alto");
+    await expect(badge).toHaveCSS("background-color", "rgb(222, 0, 41)");
+    await expect(detail).toContainText("Amanecer");
+    await expect(detail).toContainText("06:04");
+    await expect(detail).toContainText("Atardecer");
+    await expect(detail).toContainText("20:09");
+    await expect(detail).toContainText("hora local de la ciudad");
+    await expectMobileFriendly(page);
+
+    await today.button.click();
+    await expect(today.button).toHaveAttribute("aria-expanded", "false");
+    await expect(detail).toBeHidden();
+  });
+
+  test("desplegar otra fila no pliega la primera, y a 320 px caben varias abiertas", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "cordoba", "Córdoba");
+
+    for (const index of [0, 1, 5]) await day(page, index).button.click();
+
+    for (const index of [0, 1, 5]) await expect(day(page, index).button).toHaveAttribute("aria-expanded", "true");
+    await expect(day(page, 2).button).toHaveAttribute("aria-expanded", "false");
+    await expectMobileFriendly(page);
+  });
+
+  test("con teclado: Tab hasta la fila, Enter y Espacio despliegan y pliegan, con foco visible", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "cordoba", "Córdoba");
+    const { button } = day(page, 0);
+    await expect(button).toBeVisible();
+
+    // Desde el botón Actualizar de la ficha, el siguiente elemento enfocable es la primera fila.
+    await page.getByRole("region", { name: "Córdoba" }).getByRole("button", { name: "Actualizar" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    const outline = await button.evaluate((element) => getComputedStyle(element).outlineStyle);
+    expect(outline).not.toBe("none");
+
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Space");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Space");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("Longyearbyen: amanecer y atardecer -, UV 0 Bajo", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "longyearbyen", "Longyearbyen");
+    const today = day(page, 0);
+
+    await today.button.click();
+
+    const detail = page.locator(`#${await today.button.getAttribute("aria-controls")}`);
+    await expect(detail).toContainText("Amanecer -");
+    await expect(detail).toContainText("Atardecer -");
+    await expect(detail).not.toContainText("hora local de la ciudad");
+    await expect(detail.getByTestId("uv-badge")).toContainText("0");
+    await expect(detail.getByTestId("uv-badge")).toContainText("Bajo");
+    await expectMobileFriendly(page);
+  });
+
+  test("tras Actualizar todas las filas vuelven plegadas (FR-018a)", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "cordoba", "Córdoba");
+    for (const index of [0, 3]) await day(page, index).button.click();
+    await expect(day(page, 3).button).toHaveAttribute("aria-expanded", "true");
+
+    const refreshed = page.waitForResponse((response) => response.url().includes("/api/daily-forecast"));
+    await page.getByRole("region", { name: "Córdoba" }).getByRole("button", { name: "Actualizar" }).click();
+    await refreshed;
+
+    const rows = forecastSection(page).getByRole("listitem");
+    await expect(rows).toHaveCount(7);
+    for (let index = 0; index < 7; index++) {
+      await expect(day(page, index).button).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
+  test("con movimiento reducido el detalle aparece sin animación ni transición (FR-029)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await choose(page, "cordoba", "Córdoba");
+    const today = day(page, 0);
+
+    await today.button.click();
+
+    const detail = page.locator(`#${await today.button.getAttribute("aria-controls")}`);
+    await expect(detail).toBeVisible();
+    for (const element of [detail, today.button]) {
+      const timing = await element.evaluate((e) => {
+        const style = getComputedStyle(e);
+        return { transition: style.transitionDuration, animation: style.animationName };
+      });
+      expect(timing).toEqual({ transition: "0s", animation: "none" });
+    }
+  });
+});
+
+test.describe("US2: Tokio con el dispositivo en Pacific/Honolulu (SC-010)", () => {
+  test.use({ timezoneId: "Pacific/Honolulu" });
+
+  test("el amanecer es la hora local de la ciudad, no la del dispositivo", async ({ page }) => {
+    await page.goto("/");
+    await choose(page, "tokio", "Tokio");
+    const today = day(page, 0);
+
+    await today.button.click();
+
+    const detail = page.locator(`#${await today.button.getAttribute("aria-controls")}`);
+    await expect(detail).toContainText("Amanecer 06:35");
+    await expect(detail).toContainText("Atardecer 16:27");
+    await expect(detail).toContainText("hora local de la ciudad");
+  });
+});

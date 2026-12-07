@@ -34,8 +34,9 @@ export function DailyForecast({ state }: Props) {
           {t("forecast.loading")}
         </p>
       )}
+      {/* Una generación nueva monta filas nuevas, todas plegadas (FR-018a, research R7). */}
       {state.status === "loaded" && (
-        <ul className="divide-y divide-border border-t border-border">
+        <ul key={state.generation} className="divide-y divide-border border-t border-border">
           {state.forecast.days.map((day, index) => (
             <li key={day.date}>
               <ForecastDayRow day={day} index={index} />

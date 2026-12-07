@@ -38,7 +38,7 @@ test("buscar una ciudad, ver su clima, actualizarlo y cambiar de ciudad", async 
     await route.continue();
   });
   await searchBox.fill("rosario");
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   const newCard = page.getByRole("region", { name: "Rosario" });
   await expect(newCard).toContainText("Cargando…");
   await expect(page.getByText("20,8 °C")).toHaveCount(0);

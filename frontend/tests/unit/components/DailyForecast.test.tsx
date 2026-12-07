@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { DailyForecast } from "@/components/DailyForecast";
 import { t } from "@/i18n/t";
@@ -85,5 +85,16 @@ describe("DailyForecast (004, US1)", () => {
     render(<DailyForecast state={{ status: "error" }} />);
 
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("un pronóstico nuevo (otra generación) se muestra con todas las filas plegadas (FR-018a)", () => {
+    const { rerender } = render(<DailyForecast state={loaded} />);
+    fireEvent.click(within(rows()[0]).getByRole("button"));
+    fireEvent.click(within(rows()[3]).getByRole("button"));
+    expect(within(rows()[3]).getByRole("button").getAttribute("aria-expanded")).toBe("true");
+
+    rerender(<DailyForecast state={{ ...loaded, generation: 2 }} />);
+
+    for (const item of rows()) expect(within(item).getByRole("button").getAttribute("aria-expanded")).toBe("false");
   });
 });

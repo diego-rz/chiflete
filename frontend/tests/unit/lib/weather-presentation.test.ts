@@ -1,7 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dim, neutralThemes, palettes, type ScenePalette, themeTokens, variantOf } from "@/lib/weather-presentation";
-import { contrastRatio, relativeLuminance } from "./contrast";
+import {
+  dim,
+  neutralThemes,
+  palettes,
+  type ScenePalette,
+  themeTokens,
+  type UvLevel,
+  uvBadgeColors,
+  uvLevelOf,
+  uvReferenceColors,
+  variantOf,
+} from "@/lib/weather-presentation";
+import { contrastRatio, oklchHue, relativeLuminance } from "./contrast";
 
 const THEMES = ["light", "dark"] as const;
 const CSS = readFileSync("src/app/globals.css", "utf8");
@@ -172,5 +183,45 @@ describe("foco visible (FR-024, WCAG 1.4.11)", () => {
     const tokens = themeTokens[theme];
     expect(contrastRatio(tokens.focus, tokens.surface)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(tokens.focus, tokens.background)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("índice UV (004, research R4 y R5)", () => {
+  const LEVELS: readonly UvLevel[] = ["LOW", "MODERATE", "HIGH", "VERY_HIGH", "EXTREME"];
+
+  it.each([
+    [0, "LOW"],
+    [2, "LOW"],
+    [3, "MODERATE"],
+    [5, "MODERATE"],
+    [6, "HIGH"],
+    [7, "HIGH"],
+    [8, "VERY_HIGH"],
+    [10, "VERY_HIGH"],
+    [11, "EXTREME"],
+    [15, "EXTREME"],
+  ] as const)("uvLevelOf(%i) es %s (FR-012)", (index, level) => {
+    expect(uvLevelOf(index)).toBe(level);
+  });
+
+  it("las referencias y las etiquetas cubren los 5 niveles", () => {
+    expect(Object.keys(uvReferenceColors).sort()).toEqual([...LEVELS].sort());
+    expect(Object.keys(uvBadgeColors).sort()).toEqual([...LEVELS].sort());
+  });
+
+  it.each(LEVELS)("el relleno de %s está a ±10° de matiz de la referencia de la OMS (FR-012b)", (level) => {
+    const delta = Math.abs(oklchHue(uvBadgeColors[level].fill) - oklchHue(uvReferenceColors[level]));
+    expect(Math.min(delta, 360 - delta)).toBeLessThanOrEqual(10);
+  });
+
+  it.each(LEVELS)("el texto de %s cumple AA sobre su relleno", (level) => {
+    const { fill, text } = uvBadgeColors[level];
+    expect(contrastRatio(text, fill), `${text} sobre ${fill}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(THEMES)("el borde (--ink) se distingue de las superficies del tema %s (≥ 3:1)", (theme) => {
+    const { ink, background, surface } = themeTokens[theme];
+    expect(contrastRatio(ink, background)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(ink, surface)).toBeGreaterThanOrEqual(3);
   });
 });

@@ -8,7 +8,7 @@ import { expectMobileFriendly } from "./mobile";
 
 async function choose(page: Page, query: string, name: string): Promise<Locator> {
   await page.getByLabel("Buscar ciudad").fill(query);
-  await page.getByRole("list").getByRole("button").first().click();
+  await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
   const region = page.getByRole("region", { name });
   await expect(region.getByText("Hora de observación")).toBeVisible();
   return region;
@@ -67,7 +67,7 @@ test.describe("US1: entender el tiempo de un vistazo", () => {
       await route.continue();
     });
     await page.getByLabel("Buscar ciudad").fill("rosario");
-    await page.getByRole("list").getByRole("button").first().click();
+    await page.getByTestId("search-results").getByRole("list").getByRole("button").first().click();
     await expect(page.getByRole("region", { name: "Rosario" })).toContainText("Cargando…");
     await expect(scene(page)).toHaveAttribute("data-condition", "none");
     // 004: el pronóstico también nombra condiciones; se acota a la ficha del clima actual.

@@ -178,3 +178,43 @@ export function sceneVariables(variant: ConditionVariant, stale: boolean): Scene
   const palette = stale ? dim(base) : base;
   return { "--sky-from": palette.skyFrom, "--sky-to": palette.skyTo, "--ground": palette.ground, "--ink": palette.ink };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Índice UV (004, US2)
+
+/** Niveles de la escala de la OMS (FR-012, research R4). */
+export type UvLevel = "LOW" | "MODERATE" | "HIGH" | "VERY_HIGH" | "EXTREME";
+
+/** 0–2 bajo, 3–5 moderado, 6–7 alto, 8–10 muy alto y 11 o más extremo, sobre el entero del contrato. */
+export function uvLevelOf(index: number): UvLevel {
+  if (index <= 2) return "LOW";
+  if (index <= 5) return "MODERATE";
+  if (index <= 7) return "HIGH";
+  if (index <= 10) return "VERY_HIGH";
+  return "EXTREME";
+}
+
+/**
+ * Colores de la guía de la OMS "Global Solar UV Index: A Practical Guide" (2002), tabla 4 y anexo D,
+ * leídos del PDF publicado (research R5, T004).
+ */
+export const uvReferenceColors: Record<UvLevel, string> = {
+  LOW: "#53b732",
+  MODERATE: "#f8f100",
+  HIGH: "#efa000",
+  VERY_HIGH: "#de0029",
+  EXTREME: "#c578a9",
+};
+
+/**
+ * Relleno y texto de la etiqueta UV (research R5): el relleno es la referencia sin ajustar y el
+ * texto, el que cumple 4,5:1 sobre él. No dependen del tema; el borde `--ink` la separa de la
+ * superficie (FR-012b).
+ */
+export const uvBadgeColors: Record<UvLevel, { fill: string; text: string }> = {
+  LOW: { fill: "#53b732", text: "#0f2433" },
+  MODERATE: { fill: "#f8f100", text: "#0f2433" },
+  HIGH: { fill: "#efa000", text: "#0f2433" },
+  VERY_HIGH: { fill: "#de0029", text: "#ffffff" },
+  EXTREME: { fill: "#c578a9", text: "#0f2433" },
+};
