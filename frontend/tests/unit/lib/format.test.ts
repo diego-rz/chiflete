@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { t } from "@/i18n/t";
-import { formatDistance, formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
+import { forecastDayLabel, formatDistance, formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
 
 describe("toCardinal", () => {
   it("usa 8 puntos con sectores de 45° centrados", () => {
@@ -68,5 +68,34 @@ describe("formatDistance", () => {
   it("por debajo de 1 km indica menos de 1 km", () => {
     expect(formatDistance(0.4)).toBe(t("location.distanceUnderOne"));
     expect(formatDistance(0)).toBe("A menos de 1 km de tu ubicación");
+  });
+});
+
+describe("forecastDayLabel (004, research R8)", () => {
+  const originalTz = process.env.TZ;
+
+  afterEach(() => {
+    process.env.TZ = originalTz;
+  });
+
+  it("el primer día es Hoy", () => {
+    expect(forecastDayLabel("2026-12-04", 0)).toEqual({ short: "Hoy", long: "Hoy" });
+    // "Hoy" es siempre el primer día devuelto, sea cual sea su fecha (FR-006).
+    expect(forecastDayLabel("2026-12-05", 0)).toEqual({ short: "Hoy", long: "Hoy" });
+  });
+
+  it("los demás días llevan el día de la semana del catálogo y el número de día", () => {
+    expect(forecastDayLabel("2026-12-09", 5)).toEqual({ short: "Mié 9", long: "Miércoles 9" });
+    expect(forecastDayLabel("2026-12-06", 2)).toEqual({ short: "Dom 6", long: "Domingo 6" });
+    expect(forecastDayLabel("2026-12-05", 1)).toEqual({ short: "Sáb 5", long: "Sábado 5" });
+    expect(forecastDayLabel("2026-12-10", 6)).toEqual({ short: "Jue 10", long: "Jueves 10" });
+  });
+
+  it("la zona horaria del dispositivo no desplaza el día", () => {
+    for (const tz of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "UTC", "America/Argentina/Cordoba"]) {
+      process.env.TZ = tz;
+      expect(forecastDayLabel("2026-12-09", 5)).toEqual({ short: "Mié 9", long: "Miércoles 9" });
+      expect(forecastDayLabel("2026-12-06", 2)).toEqual({ short: "Dom 6", long: "Domingo 6" });
+    }
   });
 });

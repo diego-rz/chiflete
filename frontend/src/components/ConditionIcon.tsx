@@ -108,3 +108,28 @@ export function ConditionIcon({ condition, daylight, className = "" }: Props) {
     </svg>
   );
 }
+
+/**
+ * Icono neutro para un día del pronóstico sin condición (004, FR-014): el mismo `<svg>` que
+ * `ConditionIcon` (retícula de 24 × 24, trazo de 1,75, `currentColor`) con un círculo discontinuo
+ * que no sugiere ningún tiempo (sin sol, luna, nube ni precipitación).
+ */
+export function NoConditionIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      role="img"
+      aria-label={t("conditionIcon.none")}
+      focusable="false"
+      data-variant="none"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="8" strokeDasharray="2.5 3" />
+    </svg>
+  );
+}

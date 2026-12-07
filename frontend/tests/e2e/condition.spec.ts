@@ -70,7 +70,8 @@ test.describe("US1: entender el tiempo de un vistazo", () => {
     await page.getByRole("list").getByRole("button").first().click();
     await expect(page.getByRole("region", { name: "Rosario" })).toContainText("Cargando…");
     await expect(scene(page)).toHaveAttribute("data-condition", "none");
-    await expect(page.getByText("Despejado")).toHaveCount(0);
+    // 004: el pronóstico también nombra condiciones; se acota a la ficha del clima actual.
+    await expect(page.getByRole("region", { name: "Rosario" }).getByText("Despejado")).toHaveCount(0);
     await expectMobileFriendly(page);
 
     release();
@@ -110,7 +111,8 @@ test.describe("US1: entender el tiempo de un vistazo", () => {
     await page.goto("/");
     await page.getByLabel("Buscar ciudad").fill("llanfair");
     await page.getByRole("list").getByRole("button").first().click();
-    const heading = page.getByRole("heading", { level: 2 });
+    // 004: "Próximos días" también es un h2; se acota al nombre de la ciudad.
+    const heading = page.getByRole("heading", { level: 2, name: /^Llanfair/ });
     await expect(heading).toBeVisible();
 
     const title = (await heading.boundingBox())!;

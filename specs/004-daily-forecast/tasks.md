@@ -200,17 +200,17 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T021 [P] [US1] Pruebas de `forecastDayLabel(date, index)` en `frontend/tests/unit/lib/format.test.ts` (research R8):
+- [X] T021 [P] [US1] Pruebas de `forecastDayLabel(date, index)` en `frontend/tests/unit/lib/format.test.ts` (research R8):
   - índice 0 → `{ short: "Hoy", long: "Hoy" }`;
   - `("2026-12-09", 5)` → `{ short: "Mié 9", long: "Miércoles 9" }`;
   - `("2026-12-06", 2)` → domingo;
   - mismo resultado con `process.env.TZ` = `"Pacific/Kiritimati"` y `"Pacific/Pago_Pago"` (usar `vi.stubEnv` o calcular con `Date.UTC`): la zona del dispositivo no desplaza el día.
-- [ ] T022 [P] [US1] Ampliar `frontend/tests/unit/components/ConditionIcon.test.tsx` con `NoConditionIcon` (icono neutro de FR-014):
+- [X] T022 [P] [US1] Ampliar `frontend/tests/unit/components/ConditionIcon.test.tsx` con `NoConditionIcon` (icono neutro de FR-014):
   - `role="img"` con `aria-label` "Condición no informada" (`conditionIcon.none` del catálogo);
   - `data-variant="none"`, `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `strokeWidth` 1,75 y extremos redondeados, como los iconos de 003;
   - su dibujo no reutiliza ninguno de los trazos de sol, luna, nube ni precipitación de `ConditionIcon` (comparar los atributos `d`/`cx` de sus elementos con los de las 16 variantes);
   - contraste: se dibuja en `currentColor`, que en la sección es `--ink` sobre `--surface`; añadir a `frontend/tests/unit/lib/weather-presentation.test.ts` la comprobación `contrastRatio(ink, surface)` ≥ 3 (icono informativo) en ambos temas, si no existe ya.
-- [ ] T023 [P] [US1] Prueba `frontend/tests/unit/components/DailyForecast.test.tsx` para el estado cargado (datos en `frontend/tests/unit/components/fixtures.ts`, tipados con `DailyForecast`):
+- [X] T023 [P] [US1] Prueba `frontend/tests/unit/components/DailyForecast.test.tsx` para el estado cargado (datos en `frontend/tests/unit/components/fixtures.ts`, tipados con `DailyForecast`):
   - **Encabezado**: "Próximos días" con un `id` que nombra la sección (`aria-labelledby`).
   - **Lista**: `listitem` en orden, el primero "Hoy".
   - **Cada fila**:
@@ -220,14 +220,14 @@ description: "Task list for feature 004-daily-forecast"
     - probabilidad "0 %".
   - **Datos ausentes**: "-" en lugar de cada dato ausente. Sin condición, la fila muestra el icono neutro (`NoConditionIcon`, `aria-label` "Condición no informada") y "-" como nombre de la condición (FR-014). "0 %" se muestra como 0.
   - **Carga**: `role="status"` con "Cargando pronóstico…" y sin filas.
-- [ ] T024 [P] [US1] Crear `frontend/tests/unit/app/page.test.tsx` (Testing Library, `fetch` simulado que responde según la URL, `locate` de `@/lib/geolocation` simulado con `vi.mock`):
+- [X] T024 [P] [US1] Crear `frontend/tests/unit/app/page.test.tsx` (Testing Library, `fetch` simulado que responde según la URL, `locate` de `@/lib/geolocation` simulado con `vi.mock`):
   - **Elegir una ciudad**: lanza `/api/current-weather` y `/api/daily-forecast` con las mismas coordenadas de la ciudad, sin esperar a que termine la primera.
   - **Se muestran por separado** (FR-019): con `/api/current-weather` retenida (promesa sin resolver), las filas del pronóstico aparecen y la ficha sigue en "Cargando…"; al revés, con `/api/daily-forecast` retenida, los datos del clima aparecen y la sección sigue en "Cargando pronóstico…".
   - **"Actualizar"**: vuelve a pedir los dos (FR-018).
   - **Otra ciudad durante la carga**: no se ve nunca el pronóstico de la anterior (FR-017).
   - **Por ubicación**: `locate` devuelve (−31.43777, −64.21999) y `nearest-city` la ciudad Córdoba. La URL del pronóstico lleva las coordenadas de la ciudad y ninguna petición fuera de `/api/nearest-city` contiene `31.43777`, `64.21999`, `31.44` ni `64.22` (FR-032, SC-011).
   - **Detección que falla** con una ciudad en pantalla (`denied`): desaparecen la sección del pronóstico y la ficha (FR-017a, SC-012).
-- [ ] T025 [P] [US1] Crear `frontend/tests/e2e/forecast.spec.ts` (bloque US1, backend simulado, 320 × 640, `expectMobileFriendly` en cada estado):
+- [X] T025 [P] [US1] Crear `frontend/tests/e2e/forecast.spec.ts` (bloque US1, backend simulado, 320 × 640, `expectMobileFriendly` en cada estado):
   - **Córdoba**: la sección "Próximos días" aparece debajo de la ficha con 7 filas; la primera "Hoy", luego "Sáb 5" … con máxima, mínima y "%".
   - **Por ubicación** (`context.setGeolocation` con la ubicación del simulador que da Córdoba): misma presentación.
   - **Tokio con `test.use({ timezoneId: "America/Argentina/Buenos_Aires" })`** y otra vez con `"Pacific/Honolulu"`: en los dos, "Hoy" corresponde a `2026-12-05` (la siguiente fila es "Dom 6") (SC-010).
@@ -236,38 +236,38 @@ description: "Task list for feature 004-daily-forecast"
 
 ### Implementation for User Story 1
 
-- [ ] T026 [US1] Añadir a `frontend/src/i18n/messages/es.json`:
+- [X] T026 [US1] Añadir a `frontend/src/i18n/messages/es.json`:
   - `forecast.title` "Próximos días", `forecast.today` "Hoy", `forecast.loading` "Cargando pronóstico…";
   - `forecast.max` "Máxima", `forecast.min` "Mínima", `forecast.precipitationProbability` "Probabilidad de precipitación", `forecast.condition` "Condición";
   - `weekday.short.0` "Dom" … `weekday.short.6` "Sáb";
   - `weekday.long.0` "Domingo" … `weekday.long.6` "Sábado".
 
   Implementar `forecastDayLabel` en `frontend/src/lib/format.ts` para que pase T021.
-- [ ] T027 [US1] Añadir `conditionIcon.none` "Condición no informada" a `frontend/src/i18n/messages/es.json` y exportar `NoConditionIcon({ className })` desde `frontend/src/components/ConditionIcon.tsx`: mismo `<svg>` que `ConditionIcon` (retícula 24 × 24, trazo 1,75, `currentColor`, `role="img"`, `focusable="false"`) con un dibujo que no sugiere ningún tiempo: un círculo discontinuo (`<circle cx="12" cy="12" r="8" stroke-dasharray="2.5 3" />`). Debe pasar T022.
-- [ ] T028 [US1] Crear `frontend/src/components/ForecastDayRow.tsx` con el resumen del día:
+- [X] T027 [US1] Añadir `conditionIcon.none` "Condición no informada" a `frontend/src/i18n/messages/es.json` y exportar `NoConditionIcon({ className })` desde `frontend/src/components/ConditionIcon.tsx`: mismo `<svg>` que `ConditionIcon` (retícula 24 × 24, trazo 1,75, `currentColor`, `role="img"`, `focusable="false"`) con un dibujo que no sugiere ningún tiempo: un círculo discontinuo (`<circle cx="12" cy="12" r="8" stroke-dasharray="2.5 3" />`). Debe pasar T022.
+- [X] T028 [US1] Crear `frontend/src/components/ForecastDayRow.tsx` con el resumen del día:
   - nombre del día: corto con `aria-hidden` y largo en `sr-only`;
   - `ConditionIcon` con `daylight="day"`, o `NoConditionIcon` (T027) si no hay condición; el nombre de la condición en `sr-only` (`t("weather.missing")` si no hay condición);
   - máxima y mínima con `formatNumber` + `unit.celsius`, con etiquetas `sr-only`;
   - probabilidad con `unit.percent`.
 
   Maquetación en una línea `flex` que puede pasar a dos (`flex-wrap`), con `tabular-nums` y los tokens del tema de 003.
-- [ ] T029 [US1] Crear `frontend/src/components/DailyForecast.tsx` para que pase T023:
+- [X] T029 [US1] Crear `frontend/src/components/DailyForecast.tsx` para que pase T023:
   - `<section aria-labelledby>` con `h2` `forecast.title`;
   - tarjeta `bg-(--surface)` con borde `--border` y el radio y espaciado de `CityResultList`;
   - estado `loading` con `LoadingIcon` y `role="status"`;
   - estado `loaded` con `<ul>` de `ForecastDayRow`.
   - Props: `state: { status: "loading" } | { status: "loaded"; forecast: DailyForecast; generation: number } | { status: "error" }` (el error se pinta en US3; aquí basta con no pintar filas).
-- [ ] T030 [US1] Integrar en `frontend/src/app/page.tsx` (research R9, data-model.md "ForecastState") para que pasen T024 y T025:
+- [X] T030 [US1] Integrar en `frontend/src/app/page.tsx` (research R9, data-model.md "ForecastState") para que pasen T024 y T025:
   - **Estado**: `ForecastState` con una segunda instancia de `useLatestRequest`.
   - **Carga**: `loadForecast(city)` llamado junto a `loadWeather` en `selectCity`, en la identificación por ubicación y en "Actualizar".
   - **Error de la detección**: `cancel()` + `idle` también para el pronóstico (FR-017a).
   - **Visibilidad**: `<DailyForecast>` va después del `div` de `WeatherScene`, dentro de `<main>`, y solo si `state.status !== "idle"`.
-- [ ] T031 [US1] Ejecutar todas las E2E de 001, 002 y 003. Donde fallen porque la lista o la región del pronóstico coinciden con sus selectores, acotar el selector sin cambiar lo que se afirma (SC-008):
+- [X] T031 [US1] Ejecutar todas las E2E de 001, 002 y 003. Donde fallen porque la lista o la región del pronóstico coinciden con sus selectores, acotar el selector sin cambiar lo que se afirma (SC-008):
   - `page.getByRole("list")` → la lista de resultados con un ancestro o nombre que la distinga;
   - `getByRole("region")` sin nombre → `getByRole("region", { name: … })` o un selector de la ficha.
 
   Revisar al menos `search-and-weather.spec.ts:18`, `errors.spec.ts`, `location.spec.ts`, `location-errors.spec.ts`, `accessibility.spec.ts`, `keyboard.spec.ts`, `condition.spec.ts`, `load-more.spec.ts`, `long-names.spec.ts`, `visual-language.spec.ts` y `assets.spec.ts`. Anotar en el mensaje del commit qué selectores se acotaron.
-- [ ] T032 [US1] Ampliar `frontend/tests/e2e/location.spec.ts`:
+- [X] T032 [US1] Ampliar `frontend/tests/e2e/location.spec.ts`:
   - **Ciudad por ubicación**: con `page.on("request")`, registrar las peticiones a `/api/*` distintas de `/api/nearest-city`. Para cada una, parsear `latitude` y `longitude` de su URL con `URL.searchParams` y comprobar que, si existen, son exactamente `-31.4135` y `-64.18105` (los de la ciudad del simulador) y nunca los de `setGeolocation` ni su redondeo a 2 decimales (`-31.42`/`-64.18`). Comparar valores numéricos, no subcadenas: `-64.18` es prefijo de `-64.18105`. Comprobar también que el cuerpo de esas peticiones está vacío (FR-032).
   - **Permiso denegado con Córdoba en pantalla**: la sección "Próximos días" desaparece con la ficha (FR-017a).
 

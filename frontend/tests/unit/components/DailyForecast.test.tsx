@@ -1,0 +1,89 @@
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { DailyForecast } from "@/components/DailyForecast";
+import { t } from "@/i18n/t";
+import { forecast } from "./fixtures";
+
+const loaded = { status: "loaded", forecast, generation: 1 } as const;
+
+function rows(): HTMLElement[] {
+  return within(screen.getByRole("list")).getAllByRole("listitem");
+}
+
+describe("DailyForecast (004, US1)", () => {
+  it("es una sección con el título Próximos días que la nombra", () => {
+    render(<DailyForecast state={loaded} />);
+
+    const heading = screen.getByRole("heading", { name: t("forecast.title") });
+    expect(t("forecast.title")).toBe("Próximos días");
+    expect(heading.id).not.toBe("");
+    const section = screen.getByRole("region", { name: t("forecast.title") });
+    expect(section.getAttribute("aria-labelledby")).toBe(heading.id);
+  });
+
+  it("muestra una fila por día en orden, empezando por Hoy", () => {
+    render(<DailyForecast state={loaded} />);
+
+    const items = rows();
+    expect(items).toHaveLength(7);
+    expect(within(items[0]).getByText(t("forecast.today"), { selector: "[aria-hidden='true']" })).toBeTruthy();
+    expect(items[0].textContent).toContain("Hoy");
+    expect(items[1].textContent).toContain("Sábado 5");
+    expect(items[2].textContent).toContain("Domingo 6");
+    expect(items[6].textContent).toContain("Jueves 10");
+  });
+
+  it("cada fila tiene el día corto visible y el largo para tecnologías de asistencia", () => {
+    render(<DailyForecast state={loaded} />);
+
+    const second = rows()[1];
+    expect(within(second).getByText("Sáb 5").getAttribute("aria-hidden")).toBe("true");
+    expect(within(second).getByText("Sábado 5").className).toContain("sr-only");
+  });
+
+  it("cada fila muestra el icono de día, la condición, la máxima, la mínima y la probabilidad", () => {
+    render(<DailyForecast state={loaded} />);
+
+    const today = rows()[0];
+    expect(within(today).getByRole("img", { name: t("conditionIcon.CLOUDY.day") })).toBeTruthy();
+    expect(within(today).getByText(t("condition.CLOUDY")).className).toContain("sr-only");
+    expect(within(today).getByText(`24,8 ${t("unit.celsius")}`)).toBeTruthy();
+    expect(within(today).getByText(`14,8 ${t("unit.celsius")}`)).toBeTruthy();
+    expect(today.textContent).toContain(`${t("forecast.max")} 24,8 ${t("unit.celsius")}`);
+    expect(today.textContent).toContain(`${t("forecast.min")} 14,8 ${t("unit.celsius")}`);
+    expect(today.textContent).toContain(`${t("forecast.precipitationProbability")} 0 ${t("unit.percent")}`);
+    expect(within(today).getByText(`0 ${t("unit.percent")}`)).toBeTruthy();
+
+    const snow = rows()[4];
+    expect(within(snow).getByRole("img", { name: t("conditionIcon.SNOW.day") })).toBeTruthy();
+    expect(within(snow).getByText(`-10,2 ${t("unit.celsius")}`)).toBeTruthy();
+  });
+
+  it("los datos ausentes se muestran como - y sin condición se usa el icono neutro", () => {
+    render(<DailyForecast state={loaded} />);
+
+    const empty = rows()[3];
+    expect(within(empty).getByRole("img", { name: t("conditionIcon.none") })).toBeTruthy();
+    expect(within(empty).queryByRole("img", { name: /de día/ })).toBeNull();
+    expect(empty.textContent).toContain(`${t("forecast.condition")} ${t("weather.missing")}`);
+    expect(empty.textContent).toContain(`${t("forecast.max")} ${t("weather.missing")}`);
+    expect(empty.textContent).toContain(`${t("forecast.min")} ${t("weather.missing")}`);
+    expect(empty.textContent).toContain(`${t("forecast.precipitationProbability")} ${t("weather.missing")}`);
+    expect(empty.textContent).not.toContain(t("unit.celsius"));
+    expect(empty.textContent).not.toContain(t("unit.percent"));
+  });
+
+  it("mientras carga muestra Cargando pronóstico… y ninguna fila", () => {
+    render(<DailyForecast state={{ status: "loading" }} />);
+
+    expect(screen.getByRole("heading", { name: t("forecast.title") })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Cargando pronóstico…");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("con error no muestra ninguna fila", () => {
+    render(<DailyForecast state={{ status: "error" }} />);
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+});
