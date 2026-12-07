@@ -21,3 +21,7 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/next-env.d.ts
 *.tsbuildinfo
+
+# Seguridad: modelo de amenazas, hallazgos, informes y salida de los escáneres. Contienen
+# vulnerabilidades y no deben publicarse (.claude/skills/security-audit).
+security/private/

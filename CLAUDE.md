@@ -43,6 +43,20 @@ edita archivos y delega en `planner`, `spec-reviewer`, `implementer` y
 al final; implementa por fase con revisión y commit de cada una, nunca hace push y escala al usuario
 tras 2 rondas de corrección fallidas.
 
+## Auditoría de seguridad
+
+Independiente del flujo anterior: `claude --agent security-lead` coordina a los agentes
+`security-*` (modelo de amenazas, código, cadena de suministro, infraestructura, pruebas dinámicas
+en local y triaje). Son genéricos y comparten el skill `.claude/skills/security-audit/` (ver su
+`README.md`). No corrigen nada: sus hallazgos se corrigen con el flujo de desarrollo, redactados
+como requisitos de endurecimiento en términos neutros, porque el repositorio es público.
+
+- `security/profile.md` es el único archivo versionado (contexto, sin vulnerabilidades). El modelo
+  de amenazas, los hallazgos y los informes van en `security/private/`, ignorado por git: nunca
+  escribas vulnerabilidades abiertas en specs, commits, issues ni PRs.
+- `.github/workflows/security.yml` es el gate determinista (gitleaks, osv-scanner, trivy, CodeQL) en
+  cada PR y cada día.
+
 ## Comandos
 
 Desde la raíz:
