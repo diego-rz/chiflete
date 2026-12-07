@@ -55,6 +55,28 @@ for (const colorScheme of ["light", "dark"] as const) {
       const days = ["Hoy", "Sáb 5", "Dom 6", "Lun 7", "Mar 8", "Mié 9", "Jue 10"];
       expect(order.slice(9, 16).map((label, i) => label.startsWith(days[i]))).toEqual(days.map(() => true));
       expect(order.slice(16, 18)).toEqual(["Open-Meteo", "GeoNames"]);
+
+      // 004, FR-027: con el pronóstico en error, "Reintentar" va entre "Actualizar" y la atribución.
+      await page.route("**/api/daily-forecast**", (route) =>
+        route.fulfill({ status: 502, contentType: "application/json", body: '{"code":"PROVIDER_UNAVAILABLE"}' }),
+      );
+      await page.getByRole("button", { name: "Actualizar" }).click();
+      await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
+      // El clic en "Actualizar" desplazó la página: se vuelve arriba antes de fijar el punto de partida.
+      await page.evaluate(() => {
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.mouse.click(2, 2);
+      const withError: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press("Tab");
+        const current = await focused(page);
+        expect(current.outlineStyle, current.label).not.toBe("none");
+        expect(current.outlineWidth, current.label).toBeGreaterThanOrEqual(2);
+        withError.push(current.tag === "input" ? "input" : current.label);
+      }
+      expect(withError.slice(7)).toEqual(["Ver más resultados", "Actualizar", "Reintentar", "Open-Meteo", "GeoNames"]);
     });
   }
 }

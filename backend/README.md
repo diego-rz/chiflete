@@ -1,7 +1,7 @@
 # Chiflete — Backend
 
 API REST que busca ciudades, identifica la más cercana a la ubicación del usuario y devuelve su
-clima actual, consultando [Open-Meteo](https://open-meteo.com/) (Geocoding API y Forecast API) y
+clima actual y su pronóstico diario de 7 días, consultando [Open-Meteo](https://open-meteo.com/) (Geocoding API y Forecast API) y
 la API web de [GeoNames](https://www.geonames.org/) (geocodificación inversa). No guarda ningún
 dato.
 
@@ -12,13 +12,31 @@ dato.
 - **Arquitectura**: hexagonal en paquetes, protegida por `HexagonalArchitectureTest`. Ver
   [ADR 0001](../docs/adr/0001-arquitectura-inicial.md) y
   [ADR 0002](../docs/adr/0002-geocodificacion-inversa-geonames.md) (GeoNames) y
-  [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md) (condición meteorológica).
+  [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md) (condición meteorológica) y
+  [ADR 0004](../docs/adr/0004-pronostico-diario.md) (pronóstico diario).
 - **Condición y día/noche (003)**: la consulta de clima pide además `weather_code` e `is_day`. El
   adaptador los entrega sin clasificar. `WeatherCondition.fromWmoCode` (dominio) agrupa los
   códigos WMO en 8 categorías (reparto en
   [research R3](../specs/003-weather-visual-ui/research.md)). Un código desconocido o ausente, o
   un `is_day` distinto de 0/1, se omite de la respuesta (`condition` e `isDay` son opcionales en
   el contrato 1.2.0).
+
+- **Pronóstico diario (004)**: `GET /api/v1/daily-forecast?latitude=&longitude=` (contrato 1.3.0)
+  devuelve hasta 7 días (`DailyForecast`, `ForecastDay`). `OpenMeteoDailyForecastProvider` hace
+  una sola llamada a `/v1/forecast` con `daily=weather_code,temperature_2m_max,temperature_2m_min,
+  precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,
+  sunrise,sunset`, `timezone=auto` y `forecast_days=7`. Con `timezone=auto` Open-Meteo entrega las
+  fechas y el amanecer/atardecer en la hora local de la ciudad, así que "hoy" y las horas no
+  dependen del servidor ni del dispositivo ([research R2](../specs/004-daily-forecast/research.md)).
+  Reglas del dominio (`ForecastDay`, `DailyForecast`):
+  - **`00:00`**: un amanecer o atardecer a las `00:00` (o del día siguiente) significa que el sol
+    no sale o no se pone (noche polar, sol de medianoche) y se omite. Una hora ilegible también se
+    trata como ausente; una fecha ilegible es un fallo del proveedor (`502`).
+  - **UV**: `uv_index_max` se redondea al entero más cercano con las mitades hacia arriba
+    (`(int) Math.floor(uv + 0.5)`); el nivel de la OMS lo calcula el frontend.
+  - **Ausentes**: los `null` de los arrays se omiten de la respuesta; el cero no es ausente.
+  - **Días**: como mucho 7; sin ningún día, `502 PROVIDER_UNAVAILABLE`.
+  Usa el mismo `forecast-url` y los mismos plazos de `spring.http.clients.*` que el clima actual.
 
 ```text
 ar.chiflete.weather
@@ -63,8 +81,8 @@ y [`src/test/resources/geonames/`](src/test/resources/geonames/README.md).
 | Variable / propiedad | Por defecto | Uso |
 |----------------------|-------------|-----|
 | `OPEN_METEO_GEOCODING_URL` (`chiflete.open-meteo.geocoding-url`) | `https://geocoding-api.open-meteo.com` | Búsqueda de ciudades |
-| `OPEN_METEO_FORECAST_URL` (`chiflete.open-meteo.forecast-url`) | `https://api.open-meteo.com` | Clima actual |
-| `spring.http.clients.connect-timeout` / `read-timeout` | `1s` / `3s` | Búsqueda y clima: una llamada al proveedor por petición, por debajo del límite de 5 s del frontend |
+| `OPEN_METEO_FORECAST_URL` (`chiflete.open-meteo.forecast-url`) | `https://api.open-meteo.com` | Clima actual y pronóstico diario |
+| `spring.http.clients.connect-timeout` / `read-timeout` | `1s` / `3s` | Búsqueda, clima y pronóstico: una llamada al proveedor por petición, por debajo del límite de 5 s del frontend |
 | `GEONAMES_URL` (`chiflete.geonames.url`) | `https://secure.geonames.org` | Localidad más cercana (`findNearbyPlaceNameJSON`) |
 | `GEONAMES_USERNAME` (`chiflete.geonames.username`) | vacío | Credencial de GeoNames. Vacía: el backend arranca, avisa en el log y `nearest-city` responde `502` |
 
@@ -95,8 +113,8 @@ Open-Meteo no requiere clave para uso no comercial.
 |-----------|-----------|
 | Parámetros inválidos (texto de menos de 3 o más de 100 caracteres, `offset + limit > 100`, coordenadas fuera de rango, cuerpo JSON ausente o ilegible) | `400 {"code":"INVALID_REQUEST"}` |
 | `nearest-city`: ninguna localidad de 1 000 habitantes o más a 300 km o menos, u Open-Meteo no conoce su id | `404 {"code":"NO_CITY_FOUND"}` |
-| Open-Meteo o GeoNames responden con error, son inaccesibles o devuelven algo ilegible; credencial de GeoNames ausente | `502 {"code":"PROVIDER_UNAVAILABLE"}` |
-| Un proveedor no responde a tiempo (búsqueda y clima: 1 s de conexión, 3 s de tope; `nearest-city`: 1,5 s de conexión, 2 s de tope por llamada) | `504 {"code":"PROVIDER_TIMEOUT"}` |
+| Open-Meteo o GeoNames responden con error, son inaccesibles o devuelven algo ilegible; credencial de GeoNames ausente; pronóstico sin ningún día | `502 {"code":"PROVIDER_UNAVAILABLE"}` |
+| Un proveedor no responde a tiempo (búsqueda, clima y pronóstico: 1 s de conexión, 3 s de tope; `nearest-city`: 1,5 s de conexión, 2 s de tope por llamada) | `504 {"code":"PROVIDER_TIMEOUT"}` |
 | Error no previsto | `500` sin cuerpo |
 
 Las excepciones de puerto no llevan mensaje ni causa, para que ni el motivo del proveedor ni la
@@ -117,12 +135,14 @@ un estado HTTP de error, así que el adaptador comprueba `status` en toda respue
 ## Observabilidad
 
 - Logs estructurados ECS en la salida estándar (`logging.structured.format.console=ecs`). Cada
-  petición deja una línea con `operation` (`SEARCH`, `CURRENT_WEATHER` o `NEAREST_CITY`),
+  petición deja una línea con `operation` (`SEARCH`, `CURRENT_WEATHER`, `NEAREST_CITY` o
+  `DAILY_FORECAST`),
   `outcome` (`SUCCESS`, `NO_RESULTS`, `NO_CITY`, `PROVIDER_ERROR` o `TIMEOUT`), `durationMs`, y
   `offset` o `latitude`/`longitude` (de la ciudad, nunca del usuario). En `NEAREST_CITY` solo se
   añade `providerStatus` si GeoNames devolvió un código de error: ni la ubicación del usuario, ni
-  la ciudad, ni la distancia, ni la credencial. Lo verifican `SearchPrivacyTest`,
-  `LocationPrivacyTest` y `MetricsTest`.
+  la ciudad, ni la distancia, ni la credencial. `DAILY_FORECAST` registra las coordenadas de la
+  ciudad y, si tiene éxito, `days` (cuántos días se devolvieron). Lo verifican `SearchPrivacyTest`,
+  `LocationPrivacyTest`, `ForecastPrivacyTest` y `MetricsTest`.
 - Actuator expone solo `health` y `metrics` (`/actuator/metrics/http.server.requests`,
   `/actuator/metrics/http.client.requests`).
 - Los errores HTTP solo llevan `{"code": ...}`; nunca trazas, rutas ni mensajes.
@@ -163,3 +183,16 @@ Resultado de los puntos "pendientes de verificar" del plan de 003 (2026-11-30):
 | Enum referenciado y booleano opcional en openapi-generator 7.26.0 | Genera `ar.chiflete.weather.adapter.in.web.model.WeatherCondition` (con `fromValue`) y en `CurrentWeather` los setters `setCondition(WeatherCondition)` y `setIsDay(Boolean)`, ambos `@Nullable`. |
 | `weather_code` e `is_day` en la misma consulta | Comprobado contra Open-Meteo real: `current_units` los informa como `"wmo code"` y `""`; `is_day` vale 1 o 0 según la posición del sol en la ciudad. |
 | Compilación incremental tras cambiar un record | `./mvnw verify` dejó clases desactualizadas (`NoClassDefFoundError: NoCityFoundException` al cargar el contexto web). Con `./mvnw clean verify` pasa. Si aparece un error así sin cambios relacionados, compilar desde limpio. |
+
+Resultado de los puntos "pendientes de verificar" del plan de 004 (2026-12-04 a 2026-12-07):
+
+| Punto | Resultado |
+|-------|-----------|
+| Firma y tipos generados por openapi-generator 7.26.0 (T001) | `ResponseEntity<DailyForecast> getDailyForecast(Double latitude, Double longitude)` en `WeatherApi`; `ForecastDay.date` es `java.time.LocalDate`. Con `skipDefaultInterface: true` el método es abstracto, así que el controlador necesitó un método provisorio hasta T016. |
+| Serialización de `LocalDate` con Jackson 3 (T016) | Se serializa como `"2026-12-04"` (ni array ni número), sin configuración adicional. Lo valida `DailyForecastContractTest` contra el esquema `format: date`. |
+| Valores ausentes de Open-Meteo (T002) | El proveedor **no omite el array**: pone `null` en la posición del día sin dato (comprobado con `forecast_days=16` y con `models=ecmwf_ifs025`, que no calcula el UV). El adaptador trata igual un `null` dentro del array y un array que no llega. |
+| Amanecer y atardecer en noche polar y sol de medianoche (T002) | Open-Meteo devuelve `"DT00:00"` (y `"(D+1)T00:00"` como atardecer con sol de medianoche); se omiten (research R3). Fixtures reales de Longyearbyen y McMurdo. |
+| Hora ilegible (revisión de la fase 2) | Un amanecer o atardecer que no se puede leer se trata como dato ausente, no como fallo del proveedor; una fecha ilegible sí es `502` (research R10). |
+| Fecha local de la ciudad (T002) | Con `timezone=auto`, Tokio capturada a las 16:20 de Argentina empieza en `2026-12-05`, el día siguiente al de Argentina (SC-010). |
+| `ResponseStatusException` en el método provisorio (T013) | Respondía `500`, no `501`: el manejador genérico `@ExceptionHandler(Exception.class)` de `ApiExceptionHandler` la captura. No afecta a la implementación final. |
+| Servidor de lenguaje Java de VS Code | Si la extensión Java de VS Code (redhat.java) está abierta sobre el proyecto, compila en `backend/target/classes` a la vez que Maven y provoca `NoClassDefFoundError` al azar (`SearchCities`, `NoCityFoundException`) incluso tras `./mvnw clean`. `./mvnw clean verify` en un solo paso lo evitó; si persiste, cerrar o pausar la extensión mientras corren las pruebas. |

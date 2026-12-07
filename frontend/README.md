@@ -1,7 +1,7 @@
 # Chiflete — Frontend
 
 Pantalla web mobile-first para buscar una ciudad, o usar la ubicación del usuario, y ver su clima
-actual. El navegador solo habla con este servidor Next.js; sus Route Handlers (`/api/*`) llaman al
+actual y el pronóstico de los próximos 7 días. El navegador solo habla con este servidor Next.js; sus Route Handlers (`/api/*`) llaman al
 backend.
 
 - **Stack**: Next.js 16.4 (App Router, `output: "standalone"`), React 19.3, TypeScript 5.9 en modo
@@ -12,7 +12,8 @@ backend.
 - **Textos**: todo texto visible sale de [`src/i18n/messages/es.json`](src/i18n/messages/es.json)
   mediante `t(key)` (Principio VIII). Una prueba falla si un componente tiene texto incrustado.
 - **Llamadas al backend**: `src/lib/backend-client.ts` lee `BACKEND_URL` en cada petición, corta a
-  los 5 s y registra una línea JSON por llamada (`SEARCH`, `CURRENT_WEATHER` o `NEAREST_CITY`),
+  los 5 s y registra una línea JSON por llamada (`SEARCH`, `CURRENT_WEATHER`, `NEAREST_CITY` o
+  `DAILY_FORECAST`),
   sin la URL, la query string, el cuerpo ni IPs. Acepta `POST` con cuerpo JSON para
   `/api/nearest-city`.
 
@@ -77,6 +78,39 @@ Ver [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md).
   | Vostok | nieve, desactualizado |
   | Posadas | tormenta de noche |
   | Ushuaia | sin condición |
+
+## Pronóstico de los próximos días (004)
+
+Ver [ADR 0004](../docs/adr/0004-pronostico-diario.md). `GET /api/daily-forecast?latitude=&longitude=`
+(`src/app/api/daily-forecast/route.ts`) reenvía a `/api/v1/daily-forecast` con el mismo cliente.
+
+- **Estado independiente**: `page.tsx` guarda el pronóstico en su propio estado (`ForecastState`)
+  con una segunda instancia de `useLatestRequest`. Al elegir una ciudad, por búsqueda o por
+  ubicación, pide el clima actual y el pronóstico en paralelo, siempre con las coordenadas de la
+  ciudad y nunca con las del usuario (FR-032). "Actualizar" pide los dos; el fallo o la demora de
+  uno no afecta al otro (FR-019). La sección solo se muestra junto con la ficha (FR-017a).
+- **Sección** (`DailyForecast`): una tarjeta debajo de la escena, sobre el fondo del tema, que no
+  se atenúa con datos desactualizados. Cargando muestra "Cargando pronóstico…" sin datos
+  anteriores; con error, "No se pudo cargar el pronóstico" y "Reintentar", que pide solo el
+  pronóstico (FR-020, FR-021). Si falla el clima actual, la ficha muestra "Error interno" y el
+  pronóstico se ve debajo (FR-022a).
+- **Filas** (`ForecastDayRow`): patrón de disclosure de WAI-ARIA. Toda la fila es un `<button
+  aria-expanded aria-controls>` de 44 px o más con el resumen (día, icono de día de 003 o
+  `NoConditionIcon` sin condición, máxima, mínima y probabilidad de precipitación). El detalle
+  (`hidden` mientras está plegado) muestra el viento máximo con su punto cardinal, el UV y el
+  amanecer/atardecer. Sin animación; cada fila es independiente y la lista se monta con
+  `key={generation}` para que un pronóstico nuevo llegue plegado (FR-018a).
+- **Días**: `forecastDayLabel` (`src/lib/format.ts`) da "Hoy" para el primero y "Mié 9"
+  (visible) / "Miércoles 9" (lectores de pantalla) para los demás. Lee la fecha `YYYY-MM-DD` del
+  contrato como fecha de calendario en UTC (`Date.UTC`, `getUTCDay`): la zona del dispositivo
+  nunca la desplaza.
+- **Hora local de la ciudad**: el amanecer y el atardecer llegan como `"HH:mm"` ya en la hora de la
+  ciudad y se muestran tal cual, con la indicación "hora local de la ciudad". Si falta, "-".
+- **Etiqueta UV** (`UvBadge`): número y nivel en texto ("9 Muy alto") sobre el color del nivel,
+  con borde de 1,5 px en `--ink`. `uvLevelOf`, `uvReferenceColors` y `uvBadgeColors` están en
+  `src/lib/weather-presentation.ts`, la fuente única de colores. Los colores son los que publica
+  la OMS en "Global Solar UV Index: A Practical Guide" (2002), tabla 4 y anexo D, sin ajustar;
+  el texto de cada nivel es el que da ≥ 4,5:1 ([research R5](../specs/004-daily-forecast/research.md)).
 
 ## Clima en mi ubicación (002)
 
@@ -153,6 +187,13 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
   el movimiento reducido.
 - `tests/e2e/assets.spec.ts` comprueba que la fuente es la local y que ninguna petición sale del
   origen de la aplicación (FR-028).
+- Pronóstico (004): `tests/unit/app/page.test.tsx` prueba la página completa con `fetch`
+  simulado por URL (peticiones en paralelo, independencia, "Actualizar", "Reintentar", privacidad
+  de la ubicación). En E2E, `forecast.spec.ts` (lista, detalle, zonas horarias con
+  `timezoneId`, movimiento reducido) y `forecast-errors.spec.ts` (combinaciones de fallos con
+  `page.route` y las ciudades del simulador Paraná, Resistencia y Formosa). El simulador tiene
+  pronósticos de Córdoba, Tokio, Longyearbyen y Trelew, y uno por defecto que cubre los 5 niveles
+  UV.
 - La geolocalización se simula con `context.grantPermissions(["geolocation"])` y
   `context.setGeolocation(...)`; los errores, sustituyendo `navigator.geolocation` con
   `addInitScript` (`tests/e2e/location*.spec.ts`).
@@ -197,3 +238,22 @@ Resultado de los puntos "pendientes de verificar" del plan de 003 (2026-11-30):
 | `role="alert"` de Next | Next añade `#__next-route-announcer__` con `role="alert"`; las E2E filtran por texto al buscar "Error interno". |
 | `preserveAspectRatio` de las ilustraciones | El plan pedía `xMidYMax slice`; con la franja de alto fijo (144 px) recorta por arriba el sol, la luna y las nubes a más de 320 px de ancho (a 576 px solo queda visible el 55 % inferior). Se usa `xMidYMid meet`: a 320 px es idéntico y a más ancho la ilustración se ve entera, centrada sobre el degradado del cielo. |
 | Playwright reutiliza un servidor en el puerto 3100 | Fuera de CI, `reuseExistingServer` usa cualquier servidor que ya escuche en el puerto, aunque sea de un build anterior. Si las E2E no reflejan los cambios, comprobar que no queda un `server.js` levantado a mano. |
+
+Resultado de los puntos "pendientes de verificar" del plan de 004 (2026-12-04 a 2026-12-07):
+
+| Punto | Resultado |
+|-------|-----------|
+| Tipos de `openapi-typescript` (T001) | `components["schemas"]["DailyForecast"]` con `days: ForecastDay[]`; `date` es `string` y los demás campos de `ForecastDay` son opcionales (`?`). |
+| Selectores de las E2E de 001 a 003 (T031, T039) | La lista y la sección del pronóstico coincidían con selectores genéricos. Se acotaron sin cambiar lo que afirman: `page.getByRole("list")` a `page.getByTestId("search-results").getByRole("list")` (`search-and-weather.spec.ts`); "Despejado" a la región de la ciudad y el `h2` al nombre de la ciudad (`condition.spec.ts`); y, desde que las filas son botones, el clic en el primer resultado a `getByTestId("search-results")` en `condition`, `search-and-weather`, `location` y `accessibility`. `keyboard.spec.ts` se amplió (FR-027): recorre también los 7 días y, con error, "Reintentar". |
+| axe y la etiqueta UV (T045) | Sin infracciones en tema claro y oscuro con las 5 etiquetas desplegadas, cargando, plegado y con error. Tampoco marca el `<dl>` cuyo término "Índice UV" lleva `aria-hidden` (la etiqueta ya lo anuncia en `sr-only`, así no se lee dos veces). La E2E comprueba además el `background-color` de cada nivel en el navegador. |
+| `user-event` | No está instalado; en jsdom Enter y Espacio no activan un `<button>`. Las unitarias comprueban que la fila es un botón nativo y el teclado real se prueba en `forecast.spec.ts`. |
+| Prop `label` y `no-literals` | `no-literals.test.ts` trata cualquier atributo `label="…"` como texto visible, aunque sea una clave del catálogo: el helper de `ForecastDayRow` usa `term`. |
+
+**Deuda técnica** (revisión de la fase 2 de 004): `/api/current-weather` y `/api/daily-forecast`
+envían `latitude=0` o `longitude=0` al backend cuando falta el parámetro (`Number(null)` es 0), en
+lugar de responder `400`. Es deuda compartida de las dos rutas; no se cambió en 004.
+
+**Mejora posible** (revisión de la fase 5 de 004): al pulsar "Reintentar" (y "Actualizar" de 001 y
+003) el botón se desmonta mientras carga y el foco del teclado vuelve al `<body>`. Ni la spec ni
+el plan lo piden; una mejora transversal sería devolver el foco al encabezado "Próximos días"
+(con `tabIndex={-1}`) o al primer elemento enfocable de la sección cuando termine la carga.

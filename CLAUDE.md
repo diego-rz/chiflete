@@ -121,6 +121,15 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   opcionales en `CurrentWeather`. En el frontend, `WeatherScene` presenta cada variante.
   `src/lib/weather-presentation.ts` es la fuente única de las paletas y de los colores de los
   temas, y su prueba verifica el contraste WCAG AA y que coinciden con `globals.css`.
+- **Pronóstico diario (004, `docs/adr/0004-pronostico-diario.md`)**: `GET /api/v1/daily-forecast`
+  (proxy `/api/daily-forecast`) hace una sola llamada a Open-Meteo con `timezone=auto`, así que las
+  fechas y el amanecer/atardecer llegan en hora local de la ciudad (excepción a la zona del
+  dispositivo, solo para el pronóstico). Se pide siempre con las coordenadas de la ciudad, nunca con
+  la ubicación del usuario, en paralelo con el clima actual y con estado propio en `page.tsx`: si
+  falla uno, el otro se sigue mostrando. Un `00:00` de amanecer/atardecer significa que el sol no
+  sale o no se pone y se omite; una hora ilegible es un dato ausente y una fecha ilegible da 502. El
+  UV se redondea en el dominio; su nivel y los colores de la OMS están en
+  `src/lib/weather-presentation.ts`.
 
 ## Pruebas
 
@@ -131,6 +140,9 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   no `next start`) y un backend simulado (`tests/e2e/mock-backend.mts`, puerto 4010). Sus
   respuestas usan `satisfies` con los tipos del contrato, así que `tsc` falla si se desvían. La
   geolocalización se simula con `context.setGeolocation` o sustituyendo `navigator.geolocation`.
+- 004: `tests/unit/app/page.test.tsx` prueba la página completa con `fetch` simulado por URL;
+  `forecast.spec.ts` y `forecast-errors.spec.ts` usan las ciudades del backend simulado (Córdoba,
+  Tokio, Longyearbyen y Trelew; Paraná, Resistencia y Formosa para los fallos).
 
 ## Avisos
 

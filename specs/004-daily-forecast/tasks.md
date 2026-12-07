@@ -383,13 +383,13 @@ description: "Task list for feature 004-daily-forecast"
 
 **Purpose**: Accesibilidad auditada, documentación y validación final.
 
-- [ ] T045 [P] Ampliar `frontend/tests/e2e/accessibility.spec.ts` (axe A/AA, tema claro y oscuro con `colorScheme`) con estos estados del pronóstico: cargando, cargado plegado, varias filas desplegadas (con las 5 etiquetas UV, usando las ciudades del simulador de T019) y error. Cero infracciones (SC-006). Comprobar que axe no marca la etiqueta UV (plan, "Pendiente de verificar").
-- [ ] T046 [P] Ampliar `frontend/tests/e2e/keyboard.spec.ts`: el orden de tabulación recorre búsqueda → ficha ("Actualizar") → filas del pronóstico → "Reintentar" (con error) → atribución, con foco visible en cada fila (FR-027).
-- [ ] T047 [P] Actualizar `backend/README.md`:
+- [X] T045 [P] Ampliar `frontend/tests/e2e/accessibility.spec.ts` (axe A/AA, tema claro y oscuro con `colorScheme`) con estos estados del pronóstico: cargando, cargado plegado, varias filas desplegadas (con las 5 etiquetas UV, usando las ciudades del simulador de T019) y error. Cero infracciones (SC-006). Comprobar que axe no marca la etiqueta UV (plan, "Pendiente de verificar").
+- [X] T046 [P] Ampliar `frontend/tests/e2e/keyboard.spec.ts`: el orden de tabulación recorre búsqueda → ficha ("Actualizar") → filas del pronóstico → "Reintentar" (con error) → atribución, con foco visible en cada fila (FR-027).
+- [X] T047 [P] Actualizar `backend/README.md`:
   - endpoint `/api/v1/daily-forecast`, `timezone=auto`, regla del `00:00`, redondeo del UV;
   - log `DAILY_FORECAST` y métricas;
   - sección "Verificado durante la implementación" con el resultado de los puntos de T001, T002 y T016.
-- [ ] T048 [P] Actualizar `frontend/README.md`:
+- [X] T048 [P] Actualizar `frontend/README.md`:
   - sección del pronóstico: estado independiente, disclosure, etiqueta UV y origen de los colores, hora local de la ciudad;
   - nuevas pruebas;
   - "Verificado durante la implementación" con el resultado de T031, T039 y T045.

@@ -44,7 +44,9 @@ de la ciudad mostrada, buscada o identificada por ubicación (FR-001).
 3. **Regla del `00:00`** (R3): Open-Meteo no omite el amanecer ni el atardecer que no ocurren; los
    marca con una medianoche (`DT00:00` en la noche polar; `DT00:00` y `(D+1)T00:00` en el sol de
    medianoche). El dominio trata como ausente todo `sunrise` o `sunset` cuya hora local sea
-   exactamente `00:00`, y el contrato lo omite.
+   exactamente `00:00`, y el contrato lo omite. Una hora ilegible se trata igual que un `null`
+   (dato ausente); una fecha de `time` ausente o ilegible invalida la respuesta (`502`), como
+   decidió la revisión de la fase 2 (research R10).
 4. **UV** (R4): el dominio redondea `uv_index_max` al entero más cercano con las mitades hacia
    arriba (`(int) Math.floor(uv + 0.5)`) y el contrato expone ese entero. El nivel de la OMS
    (bajo, moderado, alto, muy alto, extremo) lo calcula el frontend a partir del entero
@@ -116,7 +118,7 @@ C4Component
     Component(inport, "GetDailyForecast", "application.port.in", "Puerto de entrada: el caso de uso del pronóstico diario")
     Component(service, "GetDailyForecastService", "application.service", "Valida coordenadas, registra DAILY_FORECAST con OperationLog; sin días = PROVIDER_UNAVAILABLE")
     Component(port, "DailyForecastProvider", "application.port.out", "Puerto de salida: daily(lat, lon) → List<DailyObservation>")
-    Component(adapter, "OpenMeteoDailyForecastProvider", "adapter.out.openmeteo, RestClient", "Consulta daily con timezone=auto; null o índice inexistente = dato ausente")
+    Component(adapter, "OpenMeteoDailyForecastProvider", "adapter.out.openmeteo, RestClient", "Consulta daily con timezone=auto; null, índice inexistente u hora ilegible = dato ausente; fecha ilegible = PROVIDER_UNAVAILABLE")
     Component(domain, "DailyForecast / ForecastDay / WeatherCondition", "domain", "Hasta 7 días; UV redondeado; 00:00 = el sol no sale o no se pone; condición WMO en 8 categorías")
   }
   System_Ext(openmeteo, "Open-Meteo", "Forecast API")

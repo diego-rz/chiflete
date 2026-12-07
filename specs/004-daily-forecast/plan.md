@@ -229,6 +229,36 @@ Los nombres son orientativos y se fijan en `/speckit-tasks`.
 | Que axe no marca como infracción la etiqueta UV (texto sobre relleno de color con borde) | R5, `accessibility.spec.ts` |
 | Que el resumen de la fila cabe a 320 px con temperaturas de 1 decimal (`-10,2 °C`) sin scroll horizontal; si no, pasa a dos líneas | R7, `forecast.spec.ts` |
 
+## Desviaciones durante la implementación (T049)
+
+Revisión de los quality gates de la tabla "Constitution Check" al terminar las fases 1 a 6
+(2026-12-07). Todos se mantienen; se registran estas desviaciones del plan, ninguna de las cuales
+cambia lo que se entrega:
+
+| Gate | Desviación | Motivo |
+|------|------------|--------|
+| II | El `getDailyForecast` provisorio respondía `500`, no `501` | El manejador genérico `@ExceptionHandler(Exception.class)` de `ApiExceptionHandler` captura la `ResponseStatusException`. Las pruebas de la fase 2 fallaron igualmente por el motivo correcto (método sin implementar) |
+| II | Los 400 de `DailyForecastContractTest` no se validan contra el contrato | El validador también valida la petición, deliberadamente inválida, y falla antes de mirar la respuesta; se dejó un comentario en la prueba |
+| II | En `ForecastDayRow.test.tsx`, Enter y Espacio no se prueban en jsdom | `@testing-library/user-event` no está instalado (Principio VI) y jsdom no activa un botón con el teclado. La unitaria comprueba que la fila es un `<button>` nativo; el teclado real lo prueba `forecast.spec.ts` |
+| II | Las E2E nuevas no se pudieron ver fallar en el navegador antes de implementar | El build de Playwright compila con `tsc` y falla mientras las unitarias importan módulos que aún no existen. En la fase 5 se comprobó con una mutación (`onRetry` vacío → fallan las 3 pruebas de "Reintentar") |
+| II | `DailyForecastContractTest` usa el servicio y el adaptador reales con `MockRestServiceServer` en lugar de simular el caso de uso | Así la prueba de contrato cubre también la traducción de la respuesta real del proveedor (fase 2) |
+| II | Se añadió `@MockitoBean GetDailyForecast` a las otras tres pruebas de contrato | Sus contextos de `@WebMvcTest` cargan `CitiesController`, que ahora necesita el puerto (fase 2) |
+| II | `Fixtures.java` no se modificó, aunque T008 pedía añadir nombres | `Fixtures.read(nombre)` ya lee cualquier fixture por su nombre; no hicieron falta constantes nuevas (fase 2) |
+| II | El pronóstico por defecto del simulador cubre 7 condiciones, no 8 (la tormenta está en Córdoba) | T019 pedía 8 condiciones en un pronóstico de 7 días, que no es posible (fase 2) |
+| II | No se añadió la prueba de contraste `ink`/`surface` ≥ 3 de T022 | `weather-presentation.test.ts` ya exige ≥ 4,5 para esos tokens en ambos temas (fase 3) |
+| — | Un amanecer o atardecer ilegible se trata como ausente, no como fallo (`502`) | Decisión de la revisión de la fase 2; documentado en research R10 y data-model |
+| VII | El término "Índice UV" del detalle lleva `aria-hidden` | `UvBadge` ya lo anuncia en `sr-only` (T034); así no se lee dos veces. axe no lo marca (T045) |
+| SC-008 | `keyboard.spec.ts` se amplió en lugar de solo acotar selectores | Las 7 filas y "Reintentar" entran legítimamente en el orden del tabulador (FR-027): el recorrido pasa de 11 a 18 Tab y la atribución de `slice(9, 11)` a `slice(16, 18)` |
+
+Los puntos de "Pendiente de verificar" quedaron resueltos (resultados en `backend/README.md`,
+`frontend/README.md`, el README de fixtures de Open-Meteo y research R5): colores de la OMS
+distintos de los de partida (confirmados por el usuario), `LocalDate` → `"2026-12-04"`, tipos TS
+con `?`, `null` dentro de los arrays, axe sin infracciones con la etiqueta UV, y `-10,2 °C` a
+320 px sin scroll horizontal (Longyearbyen en `forecast.spec.ts`).
+
+Pendiente del usuario: recorrer a mano la quickstart §2 con `make up` y los proveedores reales,
+y las mediciones de T050.
+
 ## Complexity Tracking
 
 No hay violaciones de la constitución que justificar.
