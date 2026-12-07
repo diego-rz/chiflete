@@ -17,18 +17,19 @@ el agente principal: solo así puede invocar a los demás (`Agent(...)` en su `t
 
 | Ruta | Qué es |
 |---|---|
-| `.claude/agents/security-lead.md` | Coordinador: habla con el usuario, no ejecuta ni edita |
+| `.claude/agents/security-lead.md` | Coordinador: habla con el usuario y guarda los archivos de la auditoría; no ejecuta ni edita código |
 | `.claude/agents/security-threat-modeler.md` | Perfil, modelo de amenazas STRIDE y superficie de ataque |
 | `.claude/agents/security-code-auditor.md` | Revisión de seguridad del código + semgrep |
 | `.claude/agents/security-supply-chain-auditor.md` | Dependencias, imágenes, secretos en el historial, CI |
 | `.claude/agents/security-infra-auditor.md` | Contenedores, configuración, cabeceras, despliegue |
 | `.claude/agents/security-runtime-tester.md` | DAST solo en local: ZAP, schemathesis, pruebas manuales |
-| `.claude/agents/security-triager.md` | Verifica, deduplica, puntúa, escribe informe y registro |
+| `.claude/agents/security-triager.md` | Verifica, deduplica, puntúa, redacta informe y registro |
 | `SKILL.md` | Procedimiento común, precargado en todos los agentes |
 | `references/` | Listas de verificación (STRIDE, ASVS L2, API Top 10, abuso, severidad, tecnologías) |
 | `templates/` | Perfil, modelo de amenazas, registro, informe y `SECURITY.md` |
 | `scripts/scan.sh` | Escáneres en contenedores con versión fija |
 | `scripts/guard-bash.py`, `scripts/guard-write.py` | Hooks que hacen cumplir las reglas de no daño |
+| `scripts/test_guards.py` | Pruebas de los hooks |
 
 ## Requisitos en el proyecto
 
@@ -36,18 +37,35 @@ el agente principal: solo así puede invocar a los demás (`Agent(...)` en su `t
 - Docker para los escáneres (sin Docker, los agentes hacen solo revisión manual).
 - Python 3 para los hooks.
 - Recomendado en `.claude/settings.json`: `permissions.deny` con `Read(**/.env)` y `Read(**/.env.*)`,
-  y `Bash(.claude/skills/security-audit/scripts/scan.sh:*)` en `allow`.
+  y en `allow` `Bash(.claude/skills/security-audit/scripts/scan.sh:*)` y `Edit(security/private/**)`
+  (esta última evita que el lead pida confirmación en cada archivo que guarda).
 - Recomendado: un workflow de CI con los mismos escáneres como gate (ver
   `.github/workflows/security.yml` de este proyecto) y Dependabot.
 
+## Quién escribe
+
+Claude Code no deja que los subagentes guarden archivos de informe o de hallazgos: rechaza la
+escritura con "Subagents should return findings as text, not write report files", aunque haya una
+regla `allow` para la ruta, y lo hace de forma impredecible (en la primera auditoría bloqueó
+`findings.md` y dejó pasar el informe). Por eso ningún subagente tiene `Write`/`Edit`:
+`security-threat-modeler` y `security-triager` devuelven el contenido completo de cada archivo en
+bloques `<<<ARCHIVO ruta>>>` … `<<<FIN ARCHIVO>>>` y `security-lead`, que corre como agente principal,
+los guarda tal cual. El costo es que esos archivos pasan por el contexto del lead.
+
 ## Barreras
 
-- Los auditores no tienen `Write`/`Edit`. El modelador y el triador sí, pero `guard-write.py` solo
-  les deja escribir en `security/private/` y `security/profile.md`.
-- `guard-bash.py` bloquea en todos: git que modifica, borrar o mover archivos, redirecciones fuera
-  de `/tmp` y `security/private/`, mencionar `.env`, volcar variables de entorno, instalar paquetes,
-  `gh` que publica, Docker que borra o entra en contenedores, y peticiones de red a destinos no
-  locales. Es defensa en profundidad basada en patrones, no un sandbox.
+- Solo el lead tiene `Write`/`Edit`, y `guard-write.py` solo le deja escribir en `security/private/`
+  y `security/profile.md`. Si los hooks del encabezado no se aplicaran al agente principal, cualquier
+  escritura fuera de `security/private/` sigue pidiendo confirmación al usuario.
+- `guard-bash.py` bloquea en los subagentes: git que modifica; escribir, mover o borrar fuera de
+  `/tmp` y `security/private/`; mencionar archivos `.env`; volcar variables de entorno; instalar
+  paquetes; `gh` que publica; Docker que borra o entra en contenedores, y peticiones de red a
+  destinos no locales. Analiza el comando respetando comillas, heredocs, sustituciones y
+  descriptores, y resuelve `cd` y las variables asignadas en el propio comando. Es defensa en
+  profundidad, no un sandbox: un intérprete (`python3`, `node`) puede hacer cualquier cosa.
+- Pruebas de los hooks: `python3 .claude/skills/security-audit/scripts/test_guards.py`. Al cambiar
+  un hook, conviene además reproducir los comandos Bash de una auditoría real (están en las
+  transcripciones de los subagentes) para detectar falsos positivos.
 - `scan.sh` solo acepta destinos `localhost` o servicios de una red de Docker local para ZAP y
   schemathesis.
 - Los hooks de los agentes solo se ejecutan si la carpeta del proyecto es de confianza en Claude Code.

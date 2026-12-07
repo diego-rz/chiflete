@@ -21,7 +21,8 @@
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
-      "Bash(.claude/skills/security-audit/scripts/scan.sh:*)"
+      "Bash(.claude/skills/security-audit/scripts/scan.sh:*)",
+      "Edit(security/private/**)"
     ],
     "deny": ["Read(**/.env)", "Read(**/.env.*)"]
   }

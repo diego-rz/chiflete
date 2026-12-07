@@ -1,8 +1,8 @@
 # Perfil de seguridad: <proyecto>
 
 > Archivo versionado y **público**. Describe el contexto, nunca vulnerabilidades ni el estado de las
-> mitigaciones (eso va en `security/private/`). Lo mantiene `security-threat-modeler` y lo aprueba
-> el responsable del proyecto.
+> mitigaciones (eso va en `security/private/`). Lo redacta `security-threat-modeler`, lo guarda
+> `security-lead` y lo aprueba el responsable del proyecto.
 
 - **Última revisión**: AAAA-MM-DD
 - **Nivel objetivo**: OWASP ASVS 5.0 nivel <1|2|3> — <motivo>

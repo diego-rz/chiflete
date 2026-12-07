@@ -25,6 +25,27 @@ explotación ni el estado de las mitigaciones en archivos versionados, issues, P
 Las plantillas están en `templates/` (junto a este archivo): `profile.md`, `threat-model.md`,
 `findings.md`, `report.md` y `SECURITY.md`.
 
+## Quién escribe: solo `security-lead`
+
+Claude Code no deja que los subagentes guarden archivos de informe o de hallazgos (rechaza la
+escritura con "Subagents should return findings as text"), y además lo hace de forma impredecible.
+Por eso **ningún subagente escribe archivos**: `security-threat-modeler` y `security-triager`
+devuelven el contenido completo de cada archivo en su respuesta final y `security-lead`, que corre
+como agente principal, lo guarda tal cual. No intentes sortear esa restricción por otra vía
+(redirecciones de Bash, scripts).
+
+Formato de entrega, un bloque por archivo, siempre con el **contenido completo** (no un diff ni un
+resumen), aunque el archivo ya exista:
+
+````
+<<<ARCHIVO security/private/reports/2026-12-07-completa.md>>>
+...contenido completo...
+<<<FIN ARCHIVO>>>
+````
+
+Las rutas son relativas a la raíz del repositorio y solo pueden ser `security/profile.md` o estar
+dentro de `security/private/`.
+
 ## Modos
 
 | Modo | Alcance | Agentes |
@@ -81,8 +102,10 @@ código o se descarta con un motivo.
 
 ## Reglas de no daño (obligatorias)
 
-1. **No modificas el proyecto.** Solo escriben `security-threat-modeler` y `security-triager`, y solo
-   dentro de `security/`. Nada de commits, push, cambios de rama ni borrado de archivos.
+1. **No modificas el proyecto.** Solo `security-lead` guarda archivos, y solo `security/profile.md` y
+   lo que hay dentro de `security/private/`. Con Bash puedes crear archivos temporales en `/tmp` y la
+   salida de los escáneres en `security/private/raw/`, nada más. Nada de commits, push, cambios de
+   rama ni borrado de archivos del proyecto.
 2. **Nunca lees ni muestras secretos.** No abras `.env` ni archivos de credenciales. Si encuentras un
    secreto, informa el archivo, la línea y el tipo, nunca el valor (ni siquiera una parte).
 3. **Pruebas dinámicas solo contra el entorno local** declarado en el perfil (`localhost`, servicios

@@ -1,6 +1,6 @@
 # Registro de hallazgos: <proyecto>
 
-> PRIVADO (`security/private/`, fuera de git). Lo mantiene `security-triager`.
+> PRIVADO (`security/private/`, fuera de git). Lo redacta `security-triager` y lo guarda `security-lead`.
 
 ## Abiertos
 
