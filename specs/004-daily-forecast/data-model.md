@@ -85,7 +85,8 @@ Línea de log por petición (R12):
 - `adapter.out.openmeteo.OpenMeteoDailyForecastProvider` ➕: hace la consulta de research R1 con
   el cliente del `forecast-url`. Lee `daily` con registros internos de Jackson
   (`@JsonIgnoreProperties(ignoreUnknown = true)`). Cada array puede faltar, ser más corto o
-  contener `null` (R10). Sin `daily` o sin `time` → lista vacía.
+  contener `null` (R10). Sin `daily` o sin `time` → lista vacía. Un `sunrise` o `sunset`
+  ilegible → ausente; una fecha de `time` ausente o ilegible → `ProviderUnavailableException`.
 - `adapter.in.web.CitiesController` ✏️: implementa `getDailyForecast` de la interfaz generada
   `WeatherApi` y traduce `DailyForecast` al modelo generado. `LocalTime` se formatea como `HH:mm`
   y los vacíos van como `null` (Jackson `non_null` los omite).

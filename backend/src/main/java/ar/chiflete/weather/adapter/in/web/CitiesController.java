@@ -1,11 +1,10 @@
 package ar.chiflete.weather.adapter.in.web;
 
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import ar.chiflete.weather.adapter.in.web.api.CitiesApi;
 import ar.chiflete.weather.adapter.in.web.api.WeatherApi;
@@ -13,12 +12,14 @@ import ar.chiflete.weather.adapter.in.web.model.City;
 import ar.chiflete.weather.adapter.in.web.model.CitySearchPage;
 import ar.chiflete.weather.adapter.in.web.model.CurrentWeather;
 import ar.chiflete.weather.adapter.in.web.model.DailyForecast;
+import ar.chiflete.weather.adapter.in.web.model.ForecastDay;
 import ar.chiflete.weather.adapter.in.web.model.MeasurementSystem;
 import ar.chiflete.weather.adapter.in.web.model.NearestCity;
 import ar.chiflete.weather.adapter.in.web.model.UserLocation;
 import ar.chiflete.weather.adapter.in.web.model.WeatherCondition;
 import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
+import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.domain.SearchPage;
 
@@ -33,12 +34,17 @@ public class CitiesController implements CitiesApi, WeatherApi {
     private final SearchCities searchCities;
     private final GetCurrentWeather getCurrentWeather;
     private final FindNearestCity findNearestCity;
+    private final GetDailyForecast getDailyForecast;
+
+    /** Amanecer y atardecer en hora local de la ciudad, 24 h (contrato 1.3.0). */
+    private static final DateTimeFormatter HOUR_MINUTE = DateTimeFormatter.ofPattern("HH:mm");
 
     public CitiesController(SearchCities searchCities, GetCurrentWeather getCurrentWeather,
-            FindNearestCity findNearestCity) {
+            FindNearestCity findNearestCity, GetDailyForecast getDailyForecast) {
         this.searchCities = searchCities;
         this.getCurrentWeather = getCurrentWeather;
         this.findNearestCity = findNearestCity;
+        this.getDailyForecast = getDailyForecast;
     }
 
     @Override
@@ -69,12 +75,29 @@ public class CitiesController implements CitiesApi, WeatherApi {
     }
 
     /**
-     * Provisorio (004, T001): la interfaz generada lo exige para compilar. Se sustituye por la
-     * implementación real en T016.
+     * Pronóstico diario (004) con las coordenadas de la ciudad. Las fechas y las horas ya son
+     * locales de la ciudad y se envían tal cual, sin zona horaria (research R2).
      */
     @Override
     public ResponseEntity<DailyForecast> getDailyForecast(Double latitude, Double longitude) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        ar.chiflete.weather.domain.DailyForecast forecast = getDailyForecast.daily(latitude, longitude);
+        DailyForecast body = new DailyForecast(MeasurementSystem.fromValue(forecast.measurementSystem().name()),
+                forecast.days().stream().map(CitiesController::toModel).toList());
+        return ResponseEntity.ok(body);
+    }
+
+    private static ForecastDay toModel(ar.chiflete.weather.domain.ForecastDay day) {
+        ForecastDay model = new ForecastDay(day.date());
+        model.setCondition(day.condition().map(c -> WeatherCondition.fromValue(c.name())).orElse(null));
+        model.setTemperatureMax(day.temperatureMax().orElse(null));
+        model.setTemperatureMin(day.temperatureMin().orElse(null));
+        model.setPrecipitationProbability(day.precipitationProbability().orElse(null));
+        model.setWindSpeedMax(day.windSpeedMax().orElse(null));
+        model.setWindDirection(day.windDirection().orElse(null));
+        model.setUvIndex(day.uvIndex().orElse(null));
+        model.setSunrise(day.sunrise().map(HOUR_MINUTE::format).orElse(null));
+        model.setSunset(day.sunset().map(HOUR_MINUTE::format).orElse(null));
+        return model;
     }
 
     /**

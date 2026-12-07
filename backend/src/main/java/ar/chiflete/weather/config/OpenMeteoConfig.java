@@ -8,12 +8,16 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 import ar.chiflete.weather.adapter.out.openmeteo.OpenMeteoCityCatalog;
+import ar.chiflete.weather.adapter.out.openmeteo.OpenMeteoDailyForecastProvider;
 import ar.chiflete.weather.adapter.out.openmeteo.OpenMeteoWeatherProvider;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
+import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.CityCatalog;
+import ar.chiflete.weather.application.port.out.DailyForecastProvider;
 import ar.chiflete.weather.application.port.out.WeatherProvider;
 import ar.chiflete.weather.application.service.GetCurrentWeatherService;
+import ar.chiflete.weather.application.service.GetDailyForecastService;
 import ar.chiflete.weather.application.service.SearchCitiesService;
 
 /**
@@ -38,6 +42,13 @@ public class OpenMeteoConfig {
         return new OpenMeteoWeatherProvider(builder.clone().baseUrl(forecastUrl).build());
     }
 
+    /** Pronóstico diario (004): misma API y mismos plazos que el clima actual (research R11). */
+    @Bean
+    DailyForecastProvider dailyForecastProvider(RestClient.Builder builder,
+            @Value("${chiflete.open-meteo.forecast-url}") String forecastUrl) {
+        return new OpenMeteoDailyForecastProvider(builder.clone().baseUrl(forecastUrl).build());
+    }
+
     @Bean
     SearchCities searchCities(CityCatalog cityCatalog) {
         return new SearchCitiesService(cityCatalog);
@@ -46,5 +57,10 @@ public class OpenMeteoConfig {
     @Bean
     GetCurrentWeather getCurrentWeather(WeatherProvider weatherProvider, Clock clock) {
         return new GetCurrentWeatherService(weatherProvider, clock);
+    }
+
+    @Bean
+    GetDailyForecast getDailyForecast(DailyForecastProvider dailyForecastProvider) {
+        return new GetDailyForecastService(dailyForecastProvider);
     }
 }

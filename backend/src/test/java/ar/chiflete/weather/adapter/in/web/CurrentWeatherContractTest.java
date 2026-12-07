@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
+import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
@@ -41,6 +42,9 @@ class CurrentWeatherContractTest {
 
     @MockitoBean
     FindNearestCity findNearestCity;
+
+    @MockitoBean
+    GetDailyForecast getDailyForecast;
 
     @Test
     void completeWeatherIsValid() throws Exception {

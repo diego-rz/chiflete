@@ -340,6 +340,11 @@ ciudad durante la carga"). Dos instancias independientes dan FR-019 sin código 
 - **Arrays de distinta longitud o con `null`**: el adaptador lee el índice `i` de cada array si
   existe y no es `null`. Si no, ese dato queda vacío para ese día (FR-015). El número de días
   lo marca `daily.time`, que se limita a 7.
+- **Valores ilegibles** (decidido en la revisión de la fase 2): un `sunrise` o `sunset` que no es
+  una fecha y hora ISO 8601 (p. ej. `"06:04"`) se trata como dato ausente de ese día y se muestra
+  "-", sin perder el resto del pronóstico (FR-015). Una fecha de `daily.time` ausente o ilegible
+  no permite ubicar el día en el calendario: la respuesta se considera inválida y la API responde
+  `502 PROVIDER_UNAVAILABLE`.
 
 **Justificación**: un puerto por capacidad, como `CityCatalog`, `WeatherProvider` y
 `NearbyPlaceFinder`. Ampliar `WeatherProvider` obligaría a tocar sus dobles de prueba y

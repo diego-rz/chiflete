@@ -104,19 +104,19 @@ description: "Task list for feature 004-daily-forecast"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 [P] Prueba `backend/src/test/java/ar/chiflete/weather/domain/ForecastDayTest.java` para `ForecastDay.from(DailyObservation)` (data-model.md):
+- [X] T005 [P] Prueba `backend/src/test/java/ar/chiflete/weather/domain/ForecastDayTest.java` para `ForecastDay.from(DailyObservation)` (data-model.md):
   - **Condición**: `weatherCode` 3 → `Optional.of(CLOUDY)`; `null` y 4 → vacío (reutiliza `WeatherCondition.fromWmoCode`).
   - **UV**: "`(int) Math.floor(uvIndexMax + 0.5)`". 2.49 → 2, 2.5 → 3, 5.5 → 6, 7.5 → 8, 10.5 → 11, 0.0 → 0, `null` → vacío.
   - **Amanecer/atardecer**: `2026-12-04T06:04` → `LocalTime 06:04`. `2026-12-04T00:00` y `2026-12-05T00:00` → vacío (R3). `null` → vacío.
   - **Cero no es ausente**: `precipitationProbabilityPercent` 0 → `Optional.of(0)` y `windSpeedMaxKmh` 0.0 → `Optional.of(0.0)` (FR-015).
   - **Copia directa**: temperaturas, viento y dirección se copian sin cambios.
-- [ ] T006 [P] Prueba `backend/src/test/java/ar/chiflete/weather/domain/DailyForecastTest.java`:
+- [X] T006 [P] Prueba `backend/src/test/java/ar/chiflete/weather/domain/DailyForecastTest.java`:
   - `DailyForecast.from(lista)` conserva el orden;
   - se queda con los 7 primeros si llegan más;
   - `measurementSystem` = `METRIC`;
   - lanza `IllegalStateException` con una lista vacía.
-- [ ] T007 Crear en `backend/src/main/java/ar/chiflete/weather/domain/` los records `DailyObservation.java`, `ForecastDay.java` y `DailyForecast.java` con los campos y reglas de data-model.md (sin Spring ni Jackson), para que pasen T005 y T006.
-- [ ] T008 [P] Prueba `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoDailyForecastProviderTest.java` con `MockRestServiceServer` y las fixtures de T002 (cargarlas con `Fixtures.java`, añadiendo sus nombres):
+- [X] T007 Crear en `backend/src/main/java/ar/chiflete/weather/domain/` los records `DailyObservation.java`, `ForecastDay.java` y `DailyForecast.java` con los campos y reglas de data-model.md (sin Spring ni Jackson), para que pasen T005 y T006.
+- [X] T008 [P] Prueba `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoDailyForecastProviderTest.java` con `MockRestServiceServer` y las fixtures de T002 (cargarlas con `Fixtures.java`, añadiendo sus nombres):
   - **URI esperada** (exacta): `/v1/forecast?latitude=-31.4135&longitude=-64.18105&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7`.
   - **Córdoba**: 7 `DailyObservation` con las fechas y los valores de la fixture.
   - **Tokio**: `date` del primer día = `daily.time[0]` de la fixture.
@@ -124,19 +124,19 @@ description: "Task list for feature 004-daily-forecast"
   - **Parcial**: `null` en los índices de T002 y `uvIndexMax` `null` en todos los días.
   - **Vacía**: lista vacía.
   - **Sin `daily`** (`{}`): lista vacía.
-- [ ] T009 [P] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/ProviderFailuresTest.java` con los mismos casos que el clima actual (`400` con `error-400.json`, `500`, tiempo agotado de lectura, cuerpo ilegible) para `new OpenMeteoDailyForecastProvider(client).daily(999, 0)`. Debe dar `ProviderUnavailableException` o `ProviderTimeoutException`, sin mensaje ni causa.
-- [ ] T010 Crear el puerto y el adaptador para que pasen T008 y T009:
+- [X] T009 [P] Ampliar `backend/src/test/java/ar/chiflete/weather/adapter/out/openmeteo/ProviderFailuresTest.java` con los mismos casos que el clima actual (`400` con `error-400.json`, `500`, tiempo agotado de lectura, cuerpo ilegible) para `new OpenMeteoDailyForecastProvider(client).daily(999, 0)`. Debe dar `ProviderUnavailableException` o `ProviderTimeoutException`, sin mensaje ni causa.
+- [X] T010 Crear el puerto y el adaptador para que pasen T008 y T009:
   - `backend/src/main/java/ar/chiflete/weather/application/port/out/DailyForecastProvider.java`: `List<DailyObservation> daily(double latitude, double longitude)`.
   - `backend/src/main/java/ar/chiflete/weather/adapter/out/openmeteo/OpenMeteoDailyForecastProvider.java`: llamada con `ProviderCalls.call`; registros internos de Jackson con `@JsonIgnoreProperties(ignoreUnknown = true)`; lectura por índice tolerante a arrays ausentes, cortos o con `null` (research R10); como mucho 7 días; `LocalDate`/`LocalDateTime` desde `iso8601`.
-- [ ] T011 [P] Prueba `backend/src/test/java/ar/chiflete/weather/application/service/GetDailyForecastServiceTest.java` (proveedor falso y `LogCapture`):
+- [X] T011 [P] Prueba `backend/src/test/java/ar/chiflete/weather/application/service/GetDailyForecastServiceTest.java` (proveedor falso y `LogCapture`):
   - **Coordenadas fuera de rango** (91, 0) y (0, 181): `IllegalArgumentException` y ninguna llamada al proveedor.
   - **Éxito**: devuelve `DailyForecast` y registra una línea con `operation=DAILY_FORECAST`, `outcome=SUCCESS`, `latitude`, `longitude`, `days=7` y `durationMs`.
   - **Lista vacía**: `ProviderUnavailableException` y `outcome=PROVIDER_ERROR`.
   - **Tiempo agotado**: propaga `ProviderTimeoutException` y `outcome=TIMEOUT`.
-- [ ] T012 Crear el caso de uso para que pase T011, con el patrón de `GetCurrentWeatherService` (research R10, R12):
+- [X] T012 Crear el caso de uso para que pase T011, con el patrón de `GetCurrentWeatherService` (research R10, R12):
   - `backend/src/main/java/ar/chiflete/weather/application/port/in/GetDailyForecast.java`;
   - `backend/src/main/java/ar/chiflete/weather/application/service/GetDailyForecastService.java`. La lista vacía lanza `ProviderUnavailableException` DENTRO del `Supplier` de `operation.run(...)`, para que se registre como `PROVIDER_ERROR`.
-- [ ] T013 [P] Prueba `backend/src/test/java/ar/chiflete/weather/adapter/in/web/DailyForecastContractTest.java` (patrón de `CurrentWeatherContractTest`, validada contra `contract/openapi.yaml`):
+- [X] T013 [P] Prueba `backend/src/test/java/ar/chiflete/weather/adapter/in/web/DailyForecastContractTest.java` (patrón de `CurrentWeatherContractTest`, validada contra `contract/openapi.yaml`):
   - **`200` completo con Córdoba**: 7 días; `date` como `"2026-12-04"`; `sunrise` como `"06:04"`.
   - **`200` parcial**: sin las claves ausentes; `precipitationProbability: 0` presente.
   - **`200` noche polar**: sin `sunrise` ni `sunset`.
@@ -146,13 +146,13 @@ description: "Task list for feature 004-daily-forecast"
   - **Cuerpos de error**: no contienen nada más que `code`.
 
   Antes de T016 debe fallar por el motivo correcto: el método provisorio de T001 responde `501` en lugar de `200`.
-- [ ] T014 [P] Ampliar `backend/src/test/java/ar/chiflete/weather/observability/MetricsTest.java`:
+- [X] T014 [P] Ampliar `backend/src/test/java/ar/chiflete/weather/observability/MetricsTest.java`:
   - servir `/v1/forecast` según la consulta: con `daily` → `daily-cordoba.json`; si no, la fixture actual;
   - hacer `GET /api/v1/daily-forecast?latitude=-31.4135&longitude=-64.18105`;
   - comprobar el temporizador `http.server.requests` con `uri=/api/v1/daily-forecast` y `status=200` (`count ≥ 1`, tiempo > 0);
   - comprobar un `http.client.requests` cuya `uri` es la plantilla de la consulta diaria;
   - ninguna etiqueta contiene `31.4` ni `64.1` (FR-035).
-- [ ] T015 [P] Crear `backend/src/test/java/ar/chiflete/weather/observability/ForecastPrivacyTest.java` (patrón de `LocationPrivacyTest`: `HttpServer` del JDK, `OutputCaptureExtension`). Peticiones:
+- [X] T015 [P] Crear `backend/src/test/java/ar/chiflete/weather/observability/ForecastPrivacyTest.java` (patrón de `LocationPrivacyTest`: `HttpServer` del JDK, `OutputCaptureExtension`). Peticiones:
   - un pronóstico con las coordenadas de Córdoba (`200`);
   - uno con el proveedor respondiendo `500` (`502`);
   - uno con `latitude=91` (`400`).
@@ -160,19 +160,19 @@ description: "Task list for feature 004-daily-forecast"
   Comprobaciones:
   - las respuestas de error son exactamente `{"code":…}`;
   - ni la salida capturada ni las etiquetas de métricas contienen las trazas de ubicación de usuario de `LocationPrivacyTest` (`31.43777`, `64.21999`, `31.44`, `64.22`), ni direcciones IP de `X-Forwarded-For` (FR-032, SC-011).
-- [ ] T016 Sustituir el `getDailyForecast` provisorio de T001 en `backend/src/main/java/ar/chiflete/weather/adapter/in/web/CitiesController.java` por la implementación real:
+- [X] T016 Sustituir el `getDailyForecast` provisorio de T001 en `backend/src/main/java/ar/chiflete/weather/adapter/in/web/CitiesController.java` por la implementación real:
   - inyectar `GetDailyForecast`;
   - mapear al modelo generado: `LocalTime` → `"HH:mm"` con `DateTimeFormatter.ofPattern("HH:mm")`; vacíos → `null`; `WeatherCondition.fromValue(c.name())`.
 
   Registrar en `backend/src/main/java/ar/chiflete/weather/config/OpenMeteoConfig.java` los beans `DailyForecastProvider` (mismo `forecast-url` y builder clonado, plazos de `spring.http.clients.*`) y `GetDailyForecast`.
 
   Deben pasar T013, T014, T015 y `HexagonalArchitectureTest`, y `./mvnw verify` en verde. Verificar la serialización de `LocalDate` con Jackson 3 (plan, "Pendiente de verificar").
-- [ ] T017 [P] Prueba `frontend/tests/unit/api/daily-forecast-route.test.ts` (patrón de `current-weather-route.test.ts`):
+- [X] T017 [P] Prueba `frontend/tests/unit/api/daily-forecast-route.test.ts` (patrón de `current-weather-route.test.ts`):
   - `GET /api/daily-forecast?latitude=-31.4135&longitude=-64.18105` llama a `http://backend.internal:8080/api/v1/daily-forecast?latitude=-31.4135&longitude=-64.18105` y reenvía estado y cuerpo;
   - backend inaccesible → `502 {"code":"PROVIDER_UNAVAILABLE"}`; `AbortSignal` de tiempo agotado → `504 {"code":"PROVIDER_TIMEOUT"}`;
   - el log JSON tiene `operation: "DAILY_FORECAST"` y no contiene la query string.
-- [ ] T018 Añadir `"DAILY_FORECAST"` al tipo `Operation` de `frontend/src/lib/backend-client.ts` y crear `frontend/src/app/api/daily-forecast/route.ts` (tipado con `operations["getDailyForecast"]["parameters"]["query"]`, como `current-weather/route.ts`) para que pase T017.
-- [ ] T019 [P] Ampliar `frontend/tests/e2e/mock-backend.mts`:
+- [X] T018 Añadir `"DAILY_FORECAST"` al tipo `Operation` de `frontend/src/lib/backend-client.ts` y crear `frontend/src/app/api/daily-forecast/route.ts` (tipado con `operations["getDailyForecast"]["parameters"]["query"]`, como `current-weather/route.ts`) para que pase T017.
+- [X] T019 [P] Ampliar `frontend/tests/e2e/mock-backend.mts`:
   - **Ruta**: `/api/v1/daily-forecast`, con respuestas tipadas `satisfies DailyForecast`.
   - **Pronóstico por defecto** de 7 días para cualquier coordenada, con fechas fijas `2026-12-04` a `2026-12-10`, las 8 condiciones repartidas y valores de 1 decimal.
   - **Córdoba (3860259)**: 7 días con los valores de `daily-cordoba.json` (UV 9, `06:04`/`20:09`).
@@ -186,7 +186,7 @@ description: "Task list for feature 004-daily-forecast"
     - "Formosa" (`{ id: 3433955, name: "Formosa", province: "Provincia de Formosa", country: "Argentina", latitude: -26.17753, longitude: -58.17814 }`): los dos → `502`.
 
   Las ciudades nuevas no empiezan por "San" ni por "Cor", para no alterar las cuentas de resultados de 001 (`load-more.spec.ts`, `search-and-weather.spec.ts`).
-- [ ] T020 [P] Añadir `oklchHue(hex: string): number` (grados 0–360, conversión sRGB → OKLab → OKLCH) a `frontend/tests/unit/lib/contrast.ts`, con pruebas en `frontend/tests/unit/lib/contrast.test.ts`: `#289500` ≈ 140,4°, `#f7e400` ≈ 103,4° y `#6b49c8` ≈ 290,6° (±0,2°). Es un ayudante solo de pruebas.
+- [X] T020 [P] Añadir `oklchHue(hex: string): number` (grados 0–360, conversión sRGB → OKLab → OKLCH) a `frontend/tests/unit/lib/contrast.ts`, con pruebas en `frontend/tests/unit/lib/contrast.test.ts`: `#289500` ≈ 140,4°, `#f7e400` ≈ 103,4° y `#6b49c8` ≈ 290,6° (±0,2°). Es un ayudante solo de pruebas.
 
 **Checkpoint**: `make test` en verde con el endpoint, la ruta y el simulador listos.
 
@@ -393,6 +393,7 @@ description: "Task list for feature 004-daily-forecast"
   - sección del pronóstico: estado independiente, disclosure, etiqueta UV y origen de los colores, hora local de la ciudad;
   - nuevas pruebas;
   - "Verificado durante la implementación" con el resultado de T031, T039 y T045.
+  - **Deuda técnica** (revisión de la fase 2): `/api/current-weather` y `/api/daily-forecast` envían `0` al backend cuando falta `latitude` o `longitude` (`Number(null)`), en lugar de responder `400`. Anotarla en el README como deuda compartida de las dos rutas; no se cambia en 004.
 - [ ] T049 Ejecutar `make test` completo sin red y recorrer quickstart §1 y §2. Revisar que se cumplen los quality gates del plan (tabla "Constitution Check") y marcar en `specs/004-daily-forecast/plan.md` cualquier desviación.
 - [ ] T050 Medir SC-001 según quickstart §4 y realizar la prueba con usuarios de SC-003 (quickstart §3). Registrar los resultados, sin datos personales, en `specs/004-daily-forecast/checklists/validation.md`.
 
