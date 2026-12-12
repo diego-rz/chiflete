@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>ar.chiflete</groupId>
@@ -15,8 +15,8 @@
 	<description>Backend de Chiflete: búsqueda de ciudades y clima actual</description>
 	<properties>
 		<java.version>25</java.version>
-		<openapi-generator.version>7.26.0</openapi-generator.version>
-		<guava.version>33.7.2-android</guava.version>
+		<openapi-generator.version>7.28.0</openapi-generator.version>
+		<guava.version>33.8.0-android</guava.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
