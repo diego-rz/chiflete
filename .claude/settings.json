@@ -20,7 +20,10 @@
       "Bash(npx tsc --noEmit:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
-    ]
+      "Bash(git log:*)",
+      "Bash(.claude/skills/security-audit/scripts/scan.sh:*)",
+      "Edit(security/private/**)"
+    ],
+    "deny": ["Read(**/.env)", "Read(**/.env.*)"]
   }
 }
