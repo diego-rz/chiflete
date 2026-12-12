@@ -29,3 +29,6 @@ security/private/
 # Harness SDD: aprobaciones, veredictos y rondas de cada copia local (.claude/skills/sdd-workflow).
 .sdd/state/
 __pycache__/
+
+# Claude Code: configuración personal de cada copia local.
+.claude/settings.local.json
