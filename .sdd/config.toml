@@ -1,0 +1,51 @@
+# Perfil del proyecto para el harness SDD (.claude/skills/sdd-workflow).
+# Es lo único propio de este proyecto: los agentes sdd-* y los hooks leen de aquí y no suponen nada.
+
+language = "es"                # idioma de artefactos, commits y diálogo
+constitution = ".specify/memory/constitution.md"
+specs_dir = "specs"
+main_branch = "master"
+
+# supervised: aprobar spec, plan, cada historia y cierre
+# standard:   aprobar spec y plan; la implementación avanza sin cortes
+# autonomous: sin aprobaciones intermedias
+# En los tres, publicar (push y pull request) exige siempre una aprobación propia.
+autonomy = "standard"
+max_review_rounds = 2
+
+[commands]
+test = "make test"                                     # batería completa, sin red
+test_fast = "cd frontend && npm run test:unit"         # bucle interno; en el backend: cd backend && ./mvnw -B test -Dtest=Clase
+lint = "cd frontend && npm run lint"
+typecheck = "cd frontend && npm run typecheck"
+generate = "make generate"
+run = "docker compose up --build -d"                   # lo usa sdd-verifier
+stop = "docker compose down"
+base_url = "http://localhost:3000"
+
+[paths]
+contract = ["contract/openapi.yaml"]
+adr = "docs/adr"
+# Nadie los edita a mano: se regeneran.
+generated = ["frontend/src/lib/api-types.ts", "backend/target/**", "frontend/.next/**"]
+# Dónde viven las pruebas (para la trazabilidad y los permisos de sdd-test-designer).
+tests = ["backend/src/test/**", "frontend/tests/**"]
+
+[commit]
+format = "<tipo>: <descripción en inglés> (<NNN>, <fase o US>)"   # feat: load more results (001, US2)
+
+[agents]
+# Pasos opcionales del flujo.
+test_designer = true
+verifier = true
+
+# Revisores especialistas: se suman al cierre si el diff toca alguna de sus rutas.
+[[specialists]]
+name = "seguridad"
+when = ["backend/src/main/**", "frontend/src/app/api/**", "contract/**", "**/Dockerfile", "docker-compose*.yml", ".github/workflows/**"]
+skill = "security-review"
+
+[[specialists]]
+name = "interfaz y accesibilidad"
+when = ["frontend/src/**/*.tsx", "frontend/src/**/*.css"]
+skill = "web-design-guidelines"

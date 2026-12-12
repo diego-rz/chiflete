@@ -43,6 +43,19 @@ edita archivos y delega en `planner`, `spec-reviewer`, `implementer` y
 al final; implementa por fase con revisión y commit de cada una, nunca hace push y escala al usuario
 tras 2 rondas de corrección fallidas.
 
+### Harness SDD profesional (`sdd-*`)
+
+`claude --agent sdd-lead` dirige el mismo flujo con agentes genéricos y garantías por hooks. Es
+independiente del `coordinator`, que se conserva como versión didáctica. Documentación:
+`.claude/skills/sdd-workflow/README.md`.
+
+- `.sdd/config.toml` es el perfil del proyecto (comandos, rutas, autonomía, especialistas): si cambia un
+  comando o una ruta, se actualiza ahí. `.sdd/state/` es estado local y no se versiona.
+- Los hooks de `.claude/settings.json` (`sdd_hooks.py`) solo actúan sobre los agentes `sdd-*`. Sus
+  pruebas: `python3 -B -m unittest discover .claude/skills/sdd-workflow/tests`.
+- En este flujo, cada prueba de aceptación cita funcionalidad y requisito en la misma línea, p. ej.
+  `(004, FR-014)`; lo comprueba `sdd_trace.py`.
+
 ## Auditoría de seguridad
 
 Independiente del flujo anterior: `claude --agent security-lead` coordina a los agentes

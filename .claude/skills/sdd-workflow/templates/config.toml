@@ -1,0 +1,37 @@
+# Perfil del proyecto para el harness SDD. Lo leen los agentes sdd-* y los hooks.
+
+language = "es"
+constitution = ".specify/memory/constitution.md"
+specs_dir = "specs"
+main_branch = "main"
+autonomy = "standard"          # supervised | standard | autonomous
+max_review_rounds = 2
+
+[commands]                     # se ejecutan desde la raíz; borra los que no apliquen
+test = ""                      # batería completa
+test_fast = ""                 # bucle interno
+lint = ""
+typecheck = ""
+generate = ""                  # regenera lo derivado del contrato
+run = ""                       # levanta la aplicación sin bloquear la terminal
+stop = ""
+base_url = ""
+
+[paths]                        # globs: ** cruza carpetas, * no
+contract = []
+adr = "docs/adr"
+generated = []                 # nadie los edita a mano
+tests = []                     # trazabilidad y permisos de sdd-test-designer
+
+[commit]
+format = "<tipo>: <descripción> (<NNN>, <fase o US>)"
+
+[agents]
+test_designer = true
+verifier = true
+
+# Un bloque por especialidad; se revisa en el cierre si el diff toca alguna ruta de «when».
+# [[specialists]]
+# name = "seguridad"
+# when = ["src/**"]
+# skill = "security-review"
