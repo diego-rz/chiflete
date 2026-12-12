@@ -16,7 +16,19 @@
 	<properties>
 		<java.version>25</java.version>
 		<openapi-generator.version>7.26.0</openapi-generator.version>
+		<guava.version>33.7.2-android</guava.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<!-- Transitiva de openapi-request-validator (solo pruebas), que trae una versión con
+			     vulnerabilidades conocidas. Quitar cuando el validador la actualice. -->
+			<dependency>
+				<groupId>com.google.guava</groupId>
+				<artifactId>guava</artifactId>
+				<version>${guava.version}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
