@@ -377,6 +377,20 @@ Con Docker, desde la raíz del repositorio (el contexto de build es la raíz, pa
 docker compose up --build                         # http://localhost:3000
 ```
 
+En compose (005, US7) el contenedor tiene 512 MB de memoria, 1 procesador y 128 procesos como máximo, sin capacidades, sin
+poder ganar privilegios y con el sistema de archivos en solo lectura: solo `/tmp` es escribible (tmpfs). El servidor standalone
+no necesita ningún otro directorio escribible (`.next/cache` tampoco). Si Next.js o una dependencia pasara a escribir en otra
+ruta, aparecería como error de escritura en los registros y se añadiría ese temporal en `compose.yaml`, no se quitaría el solo
+lectura.
+
+La salud del contenedor la comprueba `node -e` con `fetch` (la imagen no trae `curl` ni `wget`): pide
+`http://127.0.0.1:3000/api/%ZZ` y exige `404`. Ese camino tiene una codificación no válida, que Next.js no responde bien por sí
+solo; con la versión fijada, el `404` con el cuerpo del contrato solo lo da la guarda de peticiones
+(`src/instrumentation-node.ts`, ADR 0006). Por eso `healthy` significa servidor y guarda activos, y si Node dejara de emitir el
+canal que la alimenta el contenedor pasaría a `unhealthy` (el mismo motivo por el que el paso 6 de
+[`quickstart.md`](../specs/005-security-hardening/quickstart.md#6-construcción-us6) se repite al actualizar Next.js). En otro
+despliegue, usar esta misma comprobación.
+
 ## Pruebas
 
 ```bash

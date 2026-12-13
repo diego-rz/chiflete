@@ -69,6 +69,17 @@ Con Docker, desde la raíz del repositorio (el contexto de build es la raíz, pa
 docker compose up --build       # el backend queda solo en la red interna de compose (ni el 8080 ni el 8081 se publican)
 ```
 
+En compose (005, US7) el contenedor tiene 768 MB de memoria, 1 procesador y 256 procesos como máximo, sin capacidades, sin
+poder ganar privilegios y con el sistema de archivos en solo lectura: solo `/tmp` es escribible (tmpfs), donde Tomcat deja sus
+temporales. Con ese tope la JVM usa por defecto una cuarta parte como memoria de montículo (unos 192 MB); en reposo el proceso
+ocupa unos 150 MB y tras 400 consultas de ciudades distintas, unos 175 MB. Las respuestas guardadas (máximo 1 000 por tipo, ver
+"Respuestas guardadas") son pequeñas y no obligan a subir el límite. Si se sube la carga o el número de entradas, revisar el
+límite de memoria de `compose.yaml` antes que el montículo.
+
+La salud se comprueba dentro del contenedor, con `bash` y `/dev/tcp` (la imagen JRE no trae `curl` ni `wget`), contra
+`GET /actuator/health` en el 8081, el acceso de operación que no se publica. En otro despliegue, usar la misma comprobación y
+la misma restricción de red.
+
 ## Pruebas
 
 ```bash
@@ -452,7 +463,9 @@ for ext in zip tar.gz; do
 done
 ```
 
-El `.zip` va en `maven-wrapper.properties` y el `.tar.gz` en el `RUN sed` del `Dockerfile`. Para comprobar que la validación
+El `.zip` va en `maven-wrapper.properties` y el `.tar.gz` en el `RUN sed` del `Dockerfile`. Una propuesta de Dependabot sobre
+el wrapper de Maven (la versión de `distributionUrl`) obliga a actualizar también la suma del `.tar.gz` del `RUN sed` y a
+construir la imagen (`docker compose build backend`): sin eso, la construcción de la imagen falla con la suma anterior. Para comprobar que la validación
 detiene la construcción, en una copia temporal de `backend/` cambiar un dígito de la suma y ejecutar
 `MAVEN_USER_HOME=$(mktemp -d) ./mvnw -v`: debe terminar con un error de validación.
 

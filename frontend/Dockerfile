@@ -16,7 +16,7 @@ FROM base
 # La imagen final solo ejecuta `node server.js`: se borran los gestores de paquetes y sus restos. Se hace como
 # root, antes de USER, y sin llaves {a,b}, que el sh de Alpine no expande.
 RUN rm -rf /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
-    /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v1.22.22
+    /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v*
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

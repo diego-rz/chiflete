@@ -40,6 +40,33 @@ operación responde con un error de proveedor.
 
 Para desarrollar sin Docker, ver "Construir y ejecutar" en el README de cada componente.
 
+### Límites y salud de los contenedores (005, US7)
+
+`compose.yaml` acota cada servicio con valores literales (no dependen del `.env`), según
+[research R15](specs/005-security-hardening/research.md):
+
+| Servicio | Memoria | Procesador | Procesos | Temporales |
+|----------|---------|------------|----------|------------|
+| `backend` | 768 MB | 1 | 256 | `/tmp` (tmpfs) |
+| `frontend` | 512 MB | 1 | 128 | `/tmp` (tmpfs) |
+
+Ambos corren sin capacidades (`cap_drop: [ALL]`), sin poder ganar privilegios (`no-new-privileges`) y con el sistema de
+archivos en solo lectura: `/tmp` es lo único escribible. No se monta ningún volumen.
+
+La salud se consulta dentro de cada contenedor, sin publicar nada y sin herramientas añadidas a las imágenes:
+
+- **backend**: `GET /actuator/health` en el 8081 (el acceso de operación), con `bash` y `/dev/tcp`.
+- **frontend**: pide `/api/%ZZ`, un camino con codificación no válida, y exige `404`. Con la versión fijada de Next.js,
+  ese `404` solo lo responde la guarda de peticiones, así que el contenedor está `healthy` únicamente si el servidor atiende
+  **y** la guarda actúa; si esta dejara de recibir las peticiones, pasa a `unhealthy`. El `frontend` espera a que el
+  backend esté `healthy`.
+
+`docker compose ps` muestra el estado. **En cualquier otro despliegue (orquestador, otro `compose`, plataforma gestionada)
+hay que aplicar los mismos límites y privilegios y usar esta misma comprobación de salud**, en particular la del frontend:
+una que solo mirara el puerto daría por buena una guarda inactiva. Se verifica con el paso 7 de
+[`quickstart.md`](specs/005-security-hardening/quickstart.md#7-entorno-local-us7), que necesita Docker y que ningún flujo
+automático ejecuta; las pruebas de `LocalEnvironmentTest` comprueban que `compose.yaml` los declara.
+
 ## Probarlo
 
 ```bash
@@ -73,6 +100,8 @@ ni termina conexiones. Deben cumplirse todas antes de exponer el servicio en int
    registrarlos.
 8. **Alertas** por saturación del servicio y por fallos de los proveedores (las métricas están en el acceso de
    operación del backend; ver su README).
+9. **Límites y privilegios de los contenedores y la misma comprobación de salud** que `compose.yaml` (ver "Límites y salud de
+   los contenedores"), si el despliegue no usa ese archivo.
 
 ## Reglas del proyecto
 
