@@ -187,8 +187,11 @@ ningún período de los configurados el consumo pasaría del tope.
 - **Respuesta**: `503 {"code":"SERVICE_BUSY"}` (contrato 1.4.0), sin indicar el proveedor ni el motivo;
   lo ven el registro y la métrica.
 - **Configuración**: las cinco variables de la tabla de "Configuración". Un valor que no sea un entero
-  positivo, también vacío, impide arrancar y el error nombra la propiedad. El estado se pierde al
-  reiniciar, y con más de una instancia cada una llevaría su propia cuenta (ver el ADR).
+  positivo, también vacío, impide arrancar y el error nombra la propiedad. Con `docker compose`, una
+  variable vacía toma el valor por defecto (`${VAR:-valor}`); al ejecutar el backend directamente, en
+  cambio, impide arrancar. Un tope de GeoNames de 1 o 2 arranca, pero no admite ninguna identificación,
+  porque cada una cuesta 3 créditos: el mínimo útil es 3. El estado se pierde al reiniciar, y con más de
+  una instancia cada una llevaría su propia cuenta (ver el ADR).
 
 ## Observabilidad
 

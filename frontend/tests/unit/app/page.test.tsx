@@ -68,9 +68,12 @@ describe("página: pronóstico diario (004, US1)", () => {
     vi.unstubAllGlobals();
   });
 
-  async function settle() {
+  /** La búsqueda sale 300 ms después del último cambio del texto (005, FR-012): se deja pasar algo más. */
+  const SEARCH_WAIT_MS = 350;
+
+  async function settle(ms = 0) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, ms));
     });
   }
 
@@ -78,7 +81,7 @@ describe("página: pronóstico diario (004, US1)", () => {
     const input = screen.getByLabelText(t("search.label"));
     fireEvent.change(input, { target: { value: "" } });
     fireEvent.change(input, { target: { value: name.slice(0, 3) } });
-    await settle();
+    await settle(SEARCH_WAIT_MS);
     fireEvent.click(screen.getAllByRole("button", { name: new RegExp(name) })[0]);
     await settle();
   }

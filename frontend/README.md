@@ -15,13 +15,50 @@ backend.
   los 5 s y registra una línea JSON por llamada (`SEARCH`, `CURRENT_WEATHER`, `NEAREST_CITY` o
   `DAILY_FORECAST`),
   sin la URL, la query string, el cuerpo ni IPs. Acepta `POST` con cuerpo JSON para
-  `/api/nearest-city`.
+  `/api/nearest-city`. Su resultado (`outcome`) es `SUCCESS`, `ERROR`, `SERVICE_BUSY`, `CANCELLED`,
+  `TIMEOUT` o `UNAVAILABLE` (ver "Servicio saturado, espera y cancelación").
 
 ## Pantalla y estados
 
 Componentes en `src/components/`: `CitySearch` (cuadro, búsqueda desde 3 caracteres y tandas de
 5), `CityResultList` y `LoadMoreButton`, `CurrentWeatherCard`, `ErrorMessage` y `StaleWarning`.
-`src/lib/use-latest-request.ts` descarta las respuestas fuera de orden.
+`src/lib/use-latest-request.ts` descarta las respuestas fuera de orden. Desde 005, `CitySearch` espera
+300 ms sin cambios antes de buscar y todos los errores distinguen el servicio saturado (ver la sección
+siguiente).
+
+## Servicio saturado, espera y cancelación (005)
+
+Ver [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md) y el
+[contrato 1.4.0](../contract/openapi.yaml).
+
+- **Mensaje**: cuando el backend rechaza una petición válida por saturación (`503
+  {"code":"SERVICE_BUSY"}`: tope propio alcanzado o cupo agotado del proveedor), la pantalla muestra
+  "El servicio está saturado. Inténtalo de nuevo más tarde." (`error.busy` en `es.json`) en el lugar
+  del error de esa operación: la búsqueda, "Ver más resultados" (debajo de la lista, que se
+  conserva), la ubicación, la ficha del clima y el pronóstico (donde sustituye a "No se pudo cargar
+  el pronóstico"). Es el mismo `ErrorMessage` con `kind="busy"`, así que conserva su `role="alert"`,
+  el icono y el ancho de 320 px. Cada lugar conserva su forma de reintentar ("Actualizar" recarga el
+  clima y el pronóstico; "Reintentar", solo el pronóstico; el botón de ubicación; la siguiente
+  búsqueda). Nada se reintenta solo.
+- **Cuándo es "saturado"**: `failureKind` (`src/lib/api-error.ts`) devuelve `"busy"` **solo** con el
+  estado 503 y el código `SERVICE_BUSY`. Un 502, un 504, un 503 con otro código o sin cuerpo JSON, un
+  502 con ese código y un fallo de red siguen mostrando "Error interno" (o el mensaje propio del
+  pronóstico). `fetchJson` es el único `fetch` del navegador hacia el proxy: lanza `ApiError` con el
+  estado y el código, nunca con el cuerpo ni la dirección. `useLatestRequest.run` entrega el error
+  de la petición más reciente a `onError`, y cada estado con error lleva su `kind`.
+- **Espera de 300 ms** (FR-012): `CitySearch` busca cuando pasan 300 ms sin cambios en el texto, con 3
+  caracteres o más. Es la pausa de `useLatestRequest.run` (`delayMs`): escribir de nuevo, borrar o
+  elegir una ciudad la descarta con el mismo mecanismo que aborta las respuestas antiguas. Desde
+  cada cambio la lista anterior deja de mostrarse y aparece "Buscando…", también durante la espera.
+  "Ver más resultados" no espera ni borra la lista.
+- **Cancelación** (FR-011, FR-056): las cuatro rutas pasan `request.signal` a `callBackend`, que la
+  combina con `AbortSignal.timeout(5000)` mediante `AbortSignal.any` (sin señal del cliente usa solo la
+  de 5 s). Si el navegador abandona la petición, aborta la llamada al backend, no lanza, registra
+  `CANCELLED` con nivel `INFO` (no `WARN`, ni `TIMEOUT` ni `UNAVAILABLE`) y devuelve una respuesta
+  vacía de estado 499 que nadie lee.
+- **Registro** (FR-054): un 503 con `SERVICE_BUSY` se reenvía igual y se registra con
+  `outcome: "SERVICE_BUSY"` y nivel `WARN`. El registro no lleva texto buscado, ubicación ni la URL del
+  backend.
 
 ## Presentación del tiempo (003)
 
@@ -194,6 +231,13 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
   `page.route` y las ciudades del simulador Paraná, Resistencia y Formosa). El simulador tiene
   pronósticos de Córdoba, Tokio, Longyearbyen y Trelew, y uno por defecto que cubre los 5 niveles
   UV.
+- Servicio saturado (005): `tests/unit/lib/api-error.test.ts` y `tests/unit/api/cancellation.test.ts`
+  (señal, `CANCELLED`, `SERVICE_BUSY`), `tests/unit/components/CitySearch.debounce.test.tsx` (300 ms,
+  con temporizadores falsos), `tests/unit/app/page.busy.test.tsx` y `ErrorMessage.test.tsx`; en E2E,
+  `service-busy.spec.ts` con las ciudades saturadas del simulador (búsqueda "saturad…", segunda
+  tanda de "vill…", Rawson, Puerto Madryn, las ubicaciones 15,5 / 20,5 y 15,6 / 20,6, y las
+  respuestas lentas de "lent…" y Zapala). El simulador cuenta lo que recibe y lo que el cliente
+  corta (`GET /__stats`). Las pruebas de búsqueda de 001 a 004 esperan 350 ms tras escribir.
 - La geolocalización se simula con `context.grantPermissions(["geolocation"])` y
   `context.setGeolocation(...)`; los errores, sustituyendo `navigator.geolocation` con
   `addInitScript` (`tests/e2e/location*.spec.ts`).

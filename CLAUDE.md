@@ -116,7 +116,10 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
 - **El navegador solo habla con Next.js.** `frontend/src/app/api/*/route.ts` reenvían al backend
   mediante `src/lib/backend-client.ts`, que lee `BACKEND_URL` en cada petición, corta a los 5 s y
   traduce sus propios fallos a `502 PROVIDER_UNAVAILABLE` / `504 PROVIDER_TIMEOUT` (los mismos
-  códigos del contrato).
+  códigos del contrato). Con la señal del cliente (`request.signal`, que pasan las cuatro rutas)
+  aborta la llamada si el navegador se va y lo registra como `CANCELLED` (INFO); un 503
+  `SERVICE_BUSY` se reenvía igual y se registra como `SERVICE_BUSY` (005). En el navegador, solo un
+  503 con ese código muestra "El servicio está saturado" (`failureKind`, `src/lib/api-error.ts`).
 - **Backend hexagonal en paquetes** de `ar.chiflete.weather`, protegido por
   `HexagonalArchitectureTest`: `domain` y `application` no dependen de Spring ni de Jackson;
   `adapter.in.web` implementa las interfaces que `openapi-generator-maven-plugin` genera en
@@ -186,6 +189,8 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   no `next start`) y un backend simulado (`tests/e2e/mock-backend.mts`, puerto 4010). Sus
   respuestas usan `satisfies` con los tipos del contrato, así que `tsc` falla si se desvían. La
   geolocalización se simula con `context.setGeolocation` o sustituyendo `navigator.geolocation`.
+- 005: la búsqueda espera 300 ms tras el último cambio del texto, así que las pruebas que escriben
+  3 o más caracteres y esperan una búsqueda dejan pasar unos 350 ms (`SEARCH_WAIT_MS`).
 - 004: `tests/unit/app/page.test.tsx` prueba la página completa con `fetch` simulado por URL;
   `forecast.spec.ts` y `forecast-errors.spec.ts` usan las ciudades del backend simulado (Córdoba,
   Tokio, Longyearbyen y Trelew; Paraná, Resistencia y Formosa para los fallos).

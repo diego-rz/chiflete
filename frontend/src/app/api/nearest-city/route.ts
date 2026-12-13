@@ -17,5 +17,10 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(body, { status: 400 });
   }
   const forwarded: UserLocation = { latitude: location.latitude, longitude: location.longitude };
-  return callBackend("NEAREST_CITY", "/api/v1/nearest-city", { method: "POST", body: JSON.stringify(forwarded) });
+  return callBackend(
+    "NEAREST_CITY",
+    "/api/v1/nearest-city",
+    { method: "POST", body: JSON.stringify(forwarded) },
+    request.signal,
+  );
 }

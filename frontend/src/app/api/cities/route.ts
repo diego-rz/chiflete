@@ -19,5 +19,5 @@ export async function GET(request: Request): Promise<Response> {
     offset: String(query.offset),
     limit: String(query.limit),
   });
-  return callBackend("SEARCH", `/api/v1/cities?${search.toString()}`);
+  return callBackend("SEARCH", `/api/v1/cities?${search.toString()}`, undefined, request.signal);
 }

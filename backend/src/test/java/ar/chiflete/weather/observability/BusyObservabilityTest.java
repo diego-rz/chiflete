@@ -292,7 +292,10 @@ class BusyObservabilityTest {
         secrets.addAll(LOCATION_TRACES);
         secrets.addAll(PROVIDER_TEXTS);
 
-        String logs = output.getAll().toLowerCase();
+        // Sin la marca de tiempo de cada línea (segundos con fracción): una hora como ...:31.441Z
+        // contiene "31.44" sin que haya ninguna filtración. El resto de la línea se compara entera.
+        String logs = output.getAll().replaceAll("\"@timestamp\":\"[^\"]*\"", "\"@timestamp\":\"\"")
+                .toLowerCase();
         for (String secret : secrets) {
             assertThat(logs).as("(005, FR-053) registros sin '%s'", secret).doesNotContain(secret.toLowerCase());
         }

@@ -7,6 +7,7 @@ import { LoadingIcon, RefreshIcon } from "@/components/icons";
 import { StaleWarning } from "@/components/StaleWarning";
 import { type MessageKey, t } from "@/i18n/t";
 import type { components } from "@/lib/api-types";
+import type { FailureKind } from "@/lib/api-error";
 import { formatDistance, formatNumber, formatObservedAt, toCardinal } from "@/lib/format";
 
 type City = components["schemas"]["City"];
@@ -16,6 +17,8 @@ interface Props {
   city: City;
   status: "loading" | "loaded" | "error";
   weather?: CurrentWeather;
+  /** Con `status="error"`: por saturación del servicio o por otro fallo (005, FR-014). */
+  errorKind?: FailureKind;
   /** Km hasta la ubicación del usuario, solo si la ciudad se identificó por ubicación (002, FR-011a). */
   distance?: number;
   onRefresh: () => void;
@@ -47,10 +50,10 @@ function rows(weather: CurrentWeather): { label: MessageKey; value: string }[] {
  * Clima actual de la ciudad elegida (FR-012 a FR-019), dentro de la escena de 003: arriba, sobre
  * el cielo, la condición, la temperatura y la ciudad; tras el horizonte, sobre el "suelo", los
  * demás datos, la hora y "Actualizar". La hora se formatea en el navegador, con la zona horaria
- * del dispositivo (FR-017). Si falla el proveedor, "Error interno" sustituye a los datos y
- * "Actualizar" permite reintentar (FR-022, FR-024).
+ * del dispositivo (FR-017). Si falla el proveedor, "Error interno" (o el aviso de servicio saturado,
+ * 005) sustituye a los datos y "Actualizar" permite reintentar (FR-022, FR-024).
  */
-export function CurrentWeatherCard({ city, status, weather, distance, onRefresh, lead }: Props) {
+export function CurrentWeatherCard({ city, status, weather, errorKind, distance, onRefresh, lead }: Props) {
   const region = cityRegion(city);
   const loaded = status === "loaded" && weather !== undefined;
   return (
@@ -75,7 +78,7 @@ export function CurrentWeatherCard({ city, status, weather, distance, onRefresh,
             {t("weather.loading")}
           </p>
         )}
-        {status === "error" && <ErrorMessage className="mt-3" />}
+        {status === "error" && <ErrorMessage kind={errorKind} className="mt-3" />}
       </div>
 
       <Horizon />

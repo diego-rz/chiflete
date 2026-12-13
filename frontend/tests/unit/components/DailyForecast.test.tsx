@@ -135,3 +135,36 @@ describe("DailyForecast (004, US1)", () => {
     });
   });
 });
+
+describe("DailyForecast con el servicio saturado (005, FR-014, FR-015, FR-018)", () => {
+  const BUSY = "El servicio está saturado. Inténtalo de nuevo más tarde.";
+
+  it("con kind busy el aviso sustituye a No se pudo cargar el pronóstico, como alerta, sin filas", () => {
+    render(<DailyForecast state={{ status: "error", kind: "busy" }} onRetry={noop} />);
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(BUSY);
+    expect(screen.queryByText(t("forecast.error"))).toBeNull();
+    expect(screen.queryByText(t("error.internal"))).toBeNull();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+  });
+
+  it("con kind busy, Reintentar sigue siendo un botón de al menos 44 × 44 px que llama a onRetry", () => {
+    const onRetry = vi.fn();
+    render(<DailyForecast state={{ status: "error", kind: "busy" }} onRetry={onRetry} />);
+
+    const retry = screen.getByRole("button", { name: t("forecast.retry") });
+    expect(retry.className).toContain("min-h-11");
+    expect(retry.className).toContain("min-w-11");
+    fireEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("con kind failure, o sin él, sigue mostrando el mensaje propio del pronóstico", () => {
+    const { rerender } = render(<DailyForecast state={{ status: "error", kind: "failure" }} onRetry={noop} />);
+    expect(screen.getByRole("alert").textContent).toBe(t("forecast.error"));
+
+    rerender(<DailyForecast state={{ status: "error" }} onRetry={noop} />);
+    expect(screen.getByRole("alert").textContent).toBe(t("forecast.error"));
+  });
+});

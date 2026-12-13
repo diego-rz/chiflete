@@ -14,5 +14,5 @@ export async function GET(request: Request): Promise<Response> {
     latitude: String(query.latitude),
     longitude: String(query.longitude),
   });
-  return callBackend("CURRENT_WEATHER", `/api/v1/current-weather?${search.toString()}`);
+  return callBackend("CURRENT_WEATHER", `/api/v1/current-weather?${search.toString()}`, undefined, request.signal);
 }

@@ -20,9 +20,12 @@ describe("CitySearch", () => {
     fireEvent.change(screen.getByLabelText(t("search.label")), { target: { value: text } });
   }
 
-  async function settle() {
+  /** La búsqueda sale 300 ms después del último cambio del texto (005, FR-012): se deja pasar algo más. */
+  const SEARCH_WAIT_MS = 350;
+
+  async function settle(ms = 0) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, ms));
     });
   }
 
@@ -33,7 +36,7 @@ describe("CitySearch", () => {
     type("co");
     type("     ");
     type(" co ");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("list")).toBeNull();
@@ -44,12 +47,12 @@ describe("CitySearch", () => {
     render(<CitySearch onSelect={() => undefined} />);
 
     type("cor");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/cities?query=cor&offset=0");
     expect(screen.getByRole("list")).toBeTruthy();
 
     type("cord");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe("/api/cities?query=cord&offset=0");
   });
 
@@ -58,7 +61,7 @@ describe("CitySearch", () => {
     render(<CitySearch onSelect={() => undefined} />);
 
     type("  san juan  ");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
 
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/cities?query=san+juan&offset=0");
   });
@@ -69,6 +72,8 @@ describe("CitySearch", () => {
     render(<CitySearch onSelect={() => undefined} />);
 
     type("cor");
+    expect(screen.getByText(t("search.loading"))).toBeTruthy();
+    await settle(SEARCH_WAIT_MS);
     expect(screen.getByText(t("search.loading"))).toBeTruthy();
 
     respond(jsonResponse({ items: [cordoba], hasMore: false }));
@@ -81,7 +86,7 @@ describe("CitySearch", () => {
     render(<CitySearch onSelect={() => undefined} />);
 
     type("cor");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
     expect(screen.getByRole("list")).toBeTruthy();
 
     type("co");
@@ -95,7 +100,7 @@ describe("CitySearch", () => {
     render(<CitySearch onSelect={onSelect} />);
 
     type("cor");
-    await settle();
+    await settle(SEARCH_WAIT_MS);
     fireEvent.click(screen.getAllByRole("button")[0]!);
 
     expect(onSelect).toHaveBeenCalledWith(cordoba);
@@ -108,7 +113,7 @@ describe("CitySearch", () => {
       render(<CitySearch onSelect={() => undefined} />);
 
       type("xyzqwv");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
 
       expect(screen.getByText(t("search.noResults"))).toBeTruthy();
       expect(screen.queryByRole("list")).toBeNull();
@@ -120,7 +125,7 @@ describe("CitySearch", () => {
         const { unmount } = render(<CitySearch onSelect={() => undefined} />);
 
         type("cordoba");
-        await settle();
+        await settle(SEARCH_WAIT_MS);
 
         expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
         expect(screen.queryByRole("list")).toBeNull();
@@ -134,11 +139,11 @@ describe("CitySearch", () => {
       render(<CitySearch onSelect={() => undefined} />);
 
       type("cordoba");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       expect(screen.getByRole("alert")).toBeTruthy();
 
       type("cordob");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.getByRole("list")).toBeTruthy();
     });
@@ -148,7 +153,7 @@ describe("CitySearch", () => {
       render(<CitySearch onSelect={() => undefined} />);
 
       type("xyzqwv");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       type("xy");
       await settle();
 
@@ -181,7 +186,7 @@ describe("CitySearch", () => {
       render(<CitySearch onSelect={() => undefined} />);
 
       type("san");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       expect(shownNames()).toHaveLength(5);
 
       fireEvent.click(screen.getByRole("button", { name: t("search.loadMore") }));
@@ -208,7 +213,7 @@ describe("CitySearch", () => {
       });
       render(<CitySearch onSelect={() => undefined} />);
       type("san");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
 
       failNext = true;
       fireEvent.click(screen.getByRole("button", { name: t("search.loadMore") }));
@@ -229,14 +234,14 @@ describe("CitySearch", () => {
       });
       render(<CitySearch onSelect={() => undefined} />);
       type("san");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       fireEvent.click(screen.getByRole("button", { name: t("search.loadMore") }));
       await settle();
       expect(shownNames()).toHaveLength(10);
 
       type("san ");
       type("sant");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
       expect(String(fetchMock.mock.lastCall?.[0])).toBe("/api/cities?query=sant&offset=0");
       expect(shownNames()).toHaveLength(5);
     });
@@ -263,6 +268,8 @@ describe("CitySearch", () => {
       const slot = screen.getByTestId("search-results");
       expect(slot.contains(screen.getByRole("status"))).toBe(true);
       expect(screen.getByRole("status").textContent).toContain(t("search.loading"));
+      await settle(SEARCH_WAIT_MS);
+      expect(slot.contains(screen.getByRole("status"))).toBe(true);
 
       resolve(jsonResponse({ items: [cordoba, sanJuan], hasMore: false }));
       await settle();
@@ -274,7 +281,7 @@ describe("CitySearch", () => {
       render(<CitySearch onSelect={() => undefined} />);
 
       type("xyzqwv");
-      await settle();
+      await settle(SEARCH_WAIT_MS);
 
       const empty = screen.getByText(t("search.noResults")).closest("[data-state]");
       expect(empty?.getAttribute("data-state")).toBe("empty");

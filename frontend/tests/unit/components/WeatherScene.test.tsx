@@ -164,3 +164,23 @@ describe("WeatherScene (US1)", () => {
   });
 });
 
+
+describe("WeatherScene con el servicio saturado (005, FR-014, FR-018)", () => {
+  it("con kind busy la ficha avisa de la saturación, sigue siendo neutral y se anuncia como alerta", () => {
+    const { container } = render(
+      <WeatherScene view={{ status: "error", kind: "busy", city: cordoba }} onRefresh={noop} />,
+    );
+
+    expect(scene(container).dataset.condition).toBe("none");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe("El servicio está saturado. Inténtalo de nuevo más tarde.");
+    expect(screen.queryByText(t("error.internal"))).toBeNull();
+    expect(screen.getByRole("button", { name: t("weather.refresh") })).toBeTruthy();
+  });
+
+  it("con kind failure muestra Error interno", () => {
+    render(<WeatherScene view={{ status: "error", kind: "failure", city: cordoba }} onRefresh={noop} />);
+
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+  });
+});

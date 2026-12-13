@@ -169,3 +169,136 @@ describe("callBackend", () => {
     }
   });
 });
+
+/** 005, US1: señal del cliente (FR-011, FR-056) y saturación (FR-054). */
+describe("callBackend con la señal del cliente y la saturación", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const logs: string[] = [];
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("BACKEND_URL", "http://backend:8080");
+    vi.spyOn(console, "log").mockImplementation((line: string) => {
+      logs.push(line);
+    });
+    fetchMock.mockReset();
+    logs.length = 0;
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  function entry(): Record<string, unknown> {
+    expect(logs).toHaveLength(1);
+    return JSON.parse(logs[0] ?? "{}") as Record<string, unknown>;
+  }
+
+  it("combina la señal del cliente con la de 5 s: la llamada se aborta con cualquiera de las dos (005, FR-011)", async () => {
+    const timeouts = [new AbortController(), new AbortController()];
+    vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeouts[0]!.signal).mockReturnValueOnce(timeouts[1]!.signal);
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
+    const client = new AbortController();
+    const other = new AbortController();
+
+    await callBackend("SEARCH", "/api/v1/cities?query=cordoba", undefined, client.signal);
+    await callBackend("SEARCH", "/api/v1/cities?query=cordoba", undefined, other.signal);
+
+    const [byClient, byTimeout] = fetchMock.mock.calls.map(([, init]) => init?.signal);
+    expect(byClient?.aborted).toBe(false);
+    expect(byTimeout?.aborted).toBe(false);
+    client.abort();
+    expect(byClient?.aborted).toBe(true);
+    expect(byTimeout?.aborted).toBe(false);
+    timeouts[1]!.abort(new DOMException("timed out", "TimeoutError"));
+    expect(byTimeout?.aborted).toBe(true);
+    expect(other.signal.aborted).toBe(false);
+  });
+
+  it("sin señal del cliente usa exactamente la de 5 s, sin combinarla (005, FR-011)", async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    const anySpy = vi.spyOn(AbortSignal, "any");
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 200 }));
+
+    await callBackend("SEARCH", "/api/v1/cities?query=cordoba");
+
+    expect(anySpy).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(timeoutSpy.mock.results[0]?.value);
+  });
+
+  it("si el cliente abandona, responde sin lanzar y registra CANCELLED con nivel informativo (005, FR-056)", async () => {
+    fetchMock.mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+        }),
+    );
+    const client = new AbortController();
+
+    const pending = callBackend("NEAREST_CITY", "/api/v1/nearest-city", { method: "POST", body: "{}" }, client.signal);
+    client.abort();
+    const response = await pending;
+
+    expect(response).toBeInstanceOf(Response);
+    expect(response.status).not.toBe(502);
+    expect(response.status).not.toBe(504);
+    expect(entry()).toMatchObject({ operation: "NEAREST_CITY", outcome: "CANCELLED", "log.level": "INFO" });
+  });
+
+  it("un cliente que ya se había ido no llega a pedir nada útil: se registra CANCELLED (005, FR-056)", async () => {
+    fetchMock.mockImplementation(async (_input, init) => {
+      throw init?.signal?.reason;
+    });
+    const client = new AbortController();
+    client.abort();
+
+    await callBackend("SEARCH", "/api/v1/cities?query=cordoba", undefined, client.signal);
+
+    expect(entry()).toMatchObject({ outcome: "CANCELLED", "log.level": "INFO" });
+  });
+
+  it("con una señal del cliente que no se aborta, el tiempo agotado sigue siendo TIMEOUT (005, FR-056)", async () => {
+    fetchMock.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+
+    const response = await callBackend("SEARCH", "/api/v1/cities?query=cordoba", undefined, new AbortController().signal);
+
+    expect(response.status).toBe(504);
+    expect(entry()).toMatchObject({ outcome: "TIMEOUT", status: 504 });
+  });
+
+  it("un 503 con SERVICE_BUSY se reenvía igual y se registra como SERVICE_BUSY (005, FR-054)", async () => {
+    fetchMock.mockResolvedValue(
+      new Response('{"code":"SERVICE_BUSY"}', { status: 503, headers: { "content-type": "application/json" } }),
+    );
+
+    const response = await callBackend("CURRENT_WEATHER", "/api/v1/current-weather?latitude=1&longitude=2");
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(await response.json()).toEqual({ code: "SERVICE_BUSY" });
+    expect(entry()).toMatchObject({ operation: "CURRENT_WEATHER", outcome: "SERVICE_BUSY", status: 503 });
+  });
+
+  it("solo un 503 con ese código es saturación: otro código, otro estado o un cuerpo ilegible son ERROR (005, FR-054)", async () => {
+    const json = { "content-type": "application/json" };
+    const cases: [number, string][] = [
+      [503, '{"code":"PROVIDER_UNAVAILABLE"}'],
+      [503, "no es JSON"],
+      [503, ""],
+      [503, "null"],
+      [502, '{"code":"SERVICE_BUSY"}'],
+      [429, '{"code":"SERVICE_BUSY"}'],
+    ];
+    for (const [status, body] of cases) {
+      fetchMock.mockResolvedValueOnce(new Response(body, { status, headers: json }));
+      const response = await callBackend("SEARCH", "/api/v1/cities?query=cordoba");
+      expect(response.status).toBe(status);
+      expect(await response.text()).toBe(body);
+    }
+
+    const outcomes = logs.map((line) => (JSON.parse(line) as Record<string, unknown>).outcome);
+    expect(outcomes).toEqual(cases.map(() => "ERROR"));
+  });
+});

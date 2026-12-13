@@ -9,6 +9,7 @@ import { LocationMessage } from "@/components/LocationMessage";
 import { WeatherScene } from "@/components/WeatherScene";
 import { t } from "@/i18n/t";
 import type { components } from "@/lib/api-types";
+import { ApiError, type FailureKind, failureKind, fetchJson } from "@/lib/api-error";
 import { type LocateError, locate } from "@/lib/geolocation";
 import { useLatestRequest } from "@/lib/use-latest-request";
 
@@ -22,14 +23,16 @@ type WeatherState =
   | { status: "idle" }
   | { status: "loading"; city: City; distance?: number }
   | { status: "loaded"; city: City; distance?: number; weather: CurrentWeather }
-  | { status: "error"; city: City; distance?: number };
+  | { status: "error"; kind: FailureKind; city: City; distance?: number };
 
 /**
  * Pronóstico diario (004, data-model.md "ForecastState"): independiente del clima actual, con su
  * propia petición, para que el fallo o la demora de uno no afecte al otro (FR-019). `generation`
  * aumenta con cada pronóstico recibido.
  */
-type ForecastState = { status: "idle" } | ({ city: City } & DailyForecastView);
+type ForecastState =
+  | { status: "idle" }
+  | ({ city: City } & (Exclude<DailyForecastView, { status: "error" }> | { status: "error"; kind: FailureKind }));
 
 /** Detección de la ubicación (002, data-model.md). */
 type LocationState =
@@ -39,26 +42,17 @@ type LocationState =
   | { status: "denied" }
   | { status: "unavailable" }
   | { status: "noCity" }
-  | { status: "error" };
-
-/** Respuesta no 2xx de /api/nearest-city. */
-class NearestCityError extends Error {
-  constructor(readonly status: number) {
-    super(String(status));
-  }
-}
+  | { status: "error"; kind: FailureKind };
 
 const isLocateError = (error: unknown): error is LocateError => error === "denied" || error === "unavailable";
 
-async function fetchNearestCity(location: components["schemas"]["UserLocation"]): Promise<NearestCity> {
+function fetchNearestCity(location: components["schemas"]["UserLocation"]): Promise<NearestCity> {
   // POST: la ubicación viaja en el cuerpo, nunca en la URL (FR-020).
-  const response = await fetch("/api/nearest-city", {
+  return fetchJson<NearestCity>("/api/nearest-city", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(location),
   });
-  if (!response.ok) throw new NearestCityError(response.status);
-  return (await response.json()) as NearestCity;
 }
 
 /**
@@ -108,7 +102,8 @@ export default function Home() {
     } catch (error) {
       if (!current()) return;
       // Sin ciudad no se muestra clima (FR-011b, FR-012 a FR-014). 404 = ninguna ciudad a 300 km o
-      // menos; cualquier otro fallo, incluido uno de red, es "Error interno". Todos se reintentan
+      // menos; con el servicio saturado (503 SERVICE_BUSY, 005) se avisa de ello; cualquier otro
+      // fallo, incluido uno de red, es "Error interno". Todos se reintentan
       // pulsando de nuevo y se borran al escribir (FR-016, FR-017).
       // El pronóstico solo se muestra con la ficha: desaparece con ella (004, FR-017a).
       cancel();
@@ -116,8 +111,8 @@ export default function Home() {
       forecastRequest.cancel();
       setForecast({ status: "idle" });
       if (isLocateError(error)) setLocation({ status: error });
-      else if (error instanceof NearestCityError && error.status === 404) setLocation({ status: "noCity" });
-      else setLocation({ status: "error" });
+      else if (error instanceof ApiError && error.status === 404) setLocation({ status: "noCity" });
+      else setLocation({ status: "error", kind: failureKind(error) });
     }
   }
 
@@ -126,13 +121,9 @@ export default function Home() {
     setState({ status: "loading", city, distance });
     const params = new URLSearchParams({ latitude: String(city.latitude), longitude: String(city.longitude) });
     run(
-      async (signal) => {
-        const response = await fetch(`/api/current-weather?${params.toString()}`, { signal });
-        if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as CurrentWeather;
-      },
+      (signal) => fetchJson<CurrentWeather>(`/api/current-weather?${params.toString()}`, { signal }),
       (weather) => setState({ status: "loaded", city, distance, weather }),
-      () => setState({ status: "error", city, distance }),
+      (error) => setState({ status: "error", kind: failureKind(error), city, distance }),
     );
   }
 
@@ -142,16 +133,12 @@ export default function Home() {
     setForecast({ status: "loading", city });
     const params = new URLSearchParams({ latitude: String(city.latitude), longitude: String(city.longitude) });
     forecastRequest.run(
-      async (signal) => {
-        const response = await fetch(`/api/daily-forecast?${params.toString()}`, { signal });
-        if (!response.ok) throw new Error(String(response.status));
-        return (await response.json()) as Forecast;
-      },
+      (signal) => fetchJson<Forecast>(`/api/daily-forecast?${params.toString()}`, { signal }),
       (days) => {
         forecastGeneration.current += 1;
         setForecast({ status: "loaded", city, forecast: days, generation: forecastGeneration.current });
       },
-      () => setForecast({ status: "error", city }),
+      (error) => setForecast({ status: "error", kind: failureKind(error), city }),
     );
   }
 
@@ -171,7 +158,7 @@ export default function Home() {
         {(location.status === "denied" || location.status === "unavailable" || location.status === "noCity") && (
           <LocationMessage kind={location.status} />
         )}
-        {location.status === "error" && <ErrorMessage />}
+        {location.status === "error" && <ErrorMessage kind={location.kind} />}
         <CitySearch onSelect={selectCity} onTextChange={discardLocation} />
         {/* La escena es neutral sin ciudad, al cargar y con error (003). "Actualizar" refresca la
             misma ciudad sin volver a detectar la ubicación (002, FR-010). */}

@@ -17,5 +17,5 @@ export async function GET(request: Request): Promise<Response> {
     latitude: String(query.latitude),
     longitude: String(query.longitude),
   });
-  return callBackend("DAILY_FORECAST", `/api/v1/daily-forecast?${search.toString()}`);
+  return callBackend("DAILY_FORECAST", `/api/v1/daily-forecast?${search.toString()}`, undefined, request.signal);
 }

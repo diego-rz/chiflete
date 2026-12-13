@@ -7,6 +7,7 @@
   "search.loadMore": "Ver más resultados",
   "search.noResults": "Sin resultados",
   "error.internal": "Error interno",
+  "error.busy": "El servicio está saturado. Inténtalo de nuevo más tarde.",
   "list.separator": " · ",
   "weather.loading": "Cargando…",
   "weather.refresh": "Actualizar",
