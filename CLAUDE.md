@@ -242,3 +242,8 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `next/font/google` descarga al compilar y el build de las E2E no puede usar la red.
 - **Servidor reutilizado en las E2E**: fuera de CI, Playwright reutiliza cualquier servidor en el
   puerto 3100. Si las E2E no reflejan los cambios, comprobar que no queda un `server.js` a mano.
+- **Construcción reproducible (005)**: las imágenes de los Dockerfile van como `etiqueta@sha256:<índice>`, la
+  distribución de Maven se verifica con `distributionSha256Sum` y las versiones de las dependencias de plugins se
+  fijan en `backend/pom.xml`; `BuildFilesTest` lo comprueba sin red. Al cambiar el índice de Node o Next.js hay que
+  ejecutar el paso 6 de `specs/005-security-hardening/quickstart.md` (necesita Docker). Cómo renovar cada cosa, en los
+  README de los componentes; las condiciones de despliegue, en el `README.md` de la raíz.

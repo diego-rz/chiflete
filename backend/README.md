@@ -419,6 +419,54 @@ curl http://localhost:8081/actuator/metrics/chiflete.requests.busy
   `/actuator/metrics/http.client.requests`), por el acceso de operación, no por el de la API.
 - Los errores HTTP solo llevan `{"code": ...}`; nunca trazas, rutas ni mensajes.
 
+## Construcción reproducible (005)
+
+Los archivos de construcción fijan por contenido todo lo que descargan (`BuildFilesTest` los lee sin red ni Docker).
+
+**Imágenes base** (`Dockerfile`): `eclipse-temurin:25-jdk` para compilar y `eclipse-temurin:25-jre` para ejecutar, cada una con
+su etiqueta y el índice multiplataforma (`etiqueta@sha256:<64 hexadecimales>`). La imagen final es un JRE, sin
+compilador ni Maven. Para renovar un índice:
+
+```bash
+docker buildx imagetools inspect eclipse-temurin:25-jdk    # el índice es la línea "Digest:"
+docker buildx imagetools inspect eclipse-temurin:25-jre
+```
+
+Se reemplazan etiqueta e índice juntos en la misma línea `FROM`. Dependabot (ecosistema `docker`, con 7 días de espera)
+propone ambos cambios. Después de aceptar un índice nuevo, ejecutar el paso 6 de
+[`quickstart.md`](../specs/005-security-hardening/quickstart.md#6-construcción-us6): los comandos de la imagen del backend
+(que `javac`, `mvn` y `npm` no estén) y la construcción completa.
+
+**Distribución de Maven**: `.mvn/wrapper/maven-wrapper.properties` lleva `distributionSha256Sum`, la SHA-256 del `.zip`. Sin
+`unzip`, el wrapper descarga el `.tar.gz`, que tiene otra suma; la imagen de compilación no trae `unzip`, así que el
+`Dockerfile` sustituye la suma por la del `.tar.gz` antes de la primera llamada a `./mvnw`. Dos consecuencias: las dos sumas se
+renuevan juntas, y en un equipo sin `unzip` el wrapper se detiene con un error de validación (instalar `unzip`). Para
+renovarlas al cambiar `distributionUrl`:
+
+```bash
+base=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/<versión>/apache-maven-<versión>-bin
+for ext in zip tar.gz; do
+  curl -fsSLO $base.$ext && curl -fsSL $base.$ext.sha512 && echo   # Maven Central solo publica la SHA-512
+  sha512sum apache-maven-<versión>-bin.$ext                       # debe coincidir con la publicada
+  sha256sum apache-maven-<versión>-bin.$ext                       # esta es la que se escribe
+done
+```
+
+El `.zip` va en `maven-wrapper.properties` y el `.tar.gz` en el `RUN sed` del `Dockerfile`. Para comprobar que la validación
+detiene la construcción, en una copia temporal de `backend/` cambiar un dígito de la suma y ejecutar
+`MAVEN_USER_HOME=$(mktemp -d) ./mvnw -v`: debe terminar con un error de validación.
+
+**Versiones de dependencias de plugins**: `pom.xml` fija, en el bloque `<dependencies>` de cada plugin, las versiones de
+las bibliotecas que el plugin trae por su cuenta, incluidas las de los plugins que solo descarga `dependency:go-offline`
+(`maven-site-plugin`, `maven-install-plugin`, `maven-deploy-plugin`). Actualizar solo el plugin no las cambia. Para
+renovarlas o añadir una:
+
+1. Subir la versión en el `pom.xml` (la más reciente que haga pasar la batería).
+2. `./mvnw clean verify` y `./mvnw dependency:go-offline` deben terminar en verde.
+3. El código generado debe quedar idéntico salvo la fecha de `@Generated`: copiar `target/generated-sources` antes y
+   después y comparar.
+4. Si una versión nueva del plugin ya trae esa versión o una más reciente, quitar la entrada.
+
 ## Verificado durante la implementación
 
 Resultado de los puntos "pendientes de verificar" del plan (2026-11-09):
@@ -502,3 +550,13 @@ Resultado de los puntos verificados en la fase del acceso de operación de 005 (
 | `/error` en el acceso de operación | Sin el filtro, daba un estado no válido; el filtro lo responde `404`. |
 | Consulta mal formada a las métricas | `?tag=x` (sin `nombre:valor`) lanza una `ResponseStatusException` 400 de Actuator y `?tag=%ZZ`, un `InvalidParameterException` de Tomcat al leer los parámetros. El manejador genérico de `ApiExceptionHandler` los capturaba como `500` con registro `ERROR`; ahora son `400` sin registro de error (`OperationsClientErrorsTest`). Una etiqueta bien formada sin medidas es `404`. |
 | Clase de configuración de gestión | Con la lista `ManagementContextConfiguration.imports` basta una clase sin `@Configuration` con métodos `@Bean`. |
+
+Resultado de los puntos verificados en la fase de construcción de 005 (2026-12-13):
+
+| Punto | Resultado |
+|-------|-----------|
+| Índices de las imágenes | Consultados el 2026-12-13 con `docker buildx imagetools inspect`: `eclipse-temurin:25-jdk` `sha256:a3004be8...` y `eclipse-temurin:25-jre` `sha256:daac5882...` (índices multiplataforma). La imagen final trae Java 25.0.5.1 y no trae `javac`, `mvn`, `npm` ni un compilador de C. |
+| Suma de Maven 3.10.0 | La SHA-256 del `.zip` es `1f6d9909...` y la del `.tar.gz`, `a46cc51b...`; ambas descargas coinciden con la SHA-512 que publica Maven Central. En `eclipse-temurin:25-jdk` no hay `unzip`, `curl` ni `wget`: el wrapper descarga el `.tar.gz` con Java y compara con la suma del `.zip`, así que la construcción fallaba. Se resuelve en el `Dockerfile` (ver arriba). |
+| Validación detiene la construcción | En una copia temporal de `backend/`, con un dígito cambiado, `./mvnw -v` termina con `Failed to validate Maven distribution SHA-256` y salida 1; con la suma correcta, con 0. |
+| `maven-site-plugin` | Sin `<version>`, Maven advierte que falta; se fija en 3.22.0, la que resuelve hoy el ciclo de vida de Maven 3.10.0. |
+| Código generado | Con las versiones fijadas, `./mvnw clean verify` y `dependency:go-offline` terminan en verde y `target/generated-sources` es idéntico al anterior salvo la fecha de `@Generated`. |

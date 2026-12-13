@@ -428,6 +428,32 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
 | `BACKEND_URL` | URL del backend, leída en tiempo de ejecución (en compose: `http://backend:8080`) |
 | `PORT`, `HOSTNAME` | Puerto y dirección del servidor standalone (en la imagen: `3000`, `0.0.0.0`) |
 
+## Construcción reproducible (005)
+
+La imagen se construye con `frontend/Dockerfile` desde la raíz del repositorio, con la imagen de Node fijada por etiqueta e
+índice (`node:24-alpine@sha256:<64 hexadecimales>`, declarada una sola vez como etapa `base`). La etapa final borra, como
+root y antes de `USER node`, npm, npx, corepack y yarn con sus restos (`/usr/local/lib/node_modules/{npm,corepack}` y
+`/opt/yarn-v*`, escritos sin llaves `{a,b}`, que el `sh` de Alpine no expande): solo hace falta `node server.js`.
+
+**Renovar el índice de Node**:
+
+```bash
+docker buildx imagetools inspect node:24-alpine    # el índice es la línea "Digest:"
+```
+
+Se reemplazan etiqueta e índice juntos en la línea `FROM`. Dependabot (ecosistema `docker`, con 7 días de espera) propone el
+cambio. Si la nueva imagen añade otra herramienta de paquetes, agregar su ruta al `rm`.
+
+**Requisito para aceptar un índice nuevo de Node o una versión nueva de Next.js**: ejecutar completo el paso 6 de
+[`quickstart.md`](../specs/005-security-hardening/quickstart.md#6-construcción-us6), **incluida la guarda de peticiones en
+la imagen**. Ningún flujo automático lo ejecuta (necesita Docker), y las pruebas E2E no lo sustituyen: la guarda responde lo que
+Next.js no responde bien por sí solo, y solo la imagen construida demuestra que sigue siendo así con la versión nueva. Un cambio que pase `make test`
+pero no ese paso no debe aceptarse.
+
+Las versiones de las dependencias de npm las fija `package-lock.json` y se renuevan con Dependabot (ecosistema `npm`, con
+7 días de espera). La distribución de Maven y las versiones de los plugins del backend, en su
+[README](../backend/README.md#construcción-reproducible-005).
+
 ## Verificado durante la implementación
 
 Resultado de los puntos "pendientes de verificar" del plan (2026-11-09):
@@ -496,3 +522,11 @@ Resultado de los puntos verificados en la fase de peticiones no previstas de 005
 | `npm run build` | Sin avisos, con `ƒ /api/[[...path]]` en la lista de rutas. |
 | `unexpected-requests.spec.ts` | 552 pruebas, y 1 656 con `--repeat-each=3`, todas en verde. |
 | `unexpected-targets.spec.ts` | Destinos `*`, URLs absolutas y recursos internos inexistentes o existentes con cada método: 26 pruebas; el servidor propio no registra errores. |
+
+Resultado de los puntos verificados en la fase de construcción de 005 (2026-12-13):
+
+| Punto | Resultado |
+|-------|-----------|
+| Índice de Node | Consultado el 2026-12-13: `node:24-alpine` `sha256:0b019592...` (Node 24.24.0). La imagen trae `/usr/local/bin/{npm,npx,corepack,yarn,yarnpkg}`, `/usr/local/lib/node_modules/{npm,corepack}` y `/opt/yarn-v1.22.22`. |
+| Imagen final | Tras el `rm`, `/usr/local/lib/node_modules` y `/opt` quedan vacíos y `/usr/local/bin` solo tiene `node`, `nodejs` y `docker-entrypoint.sh`; el proceso corre como `node` (uid 1000). |
+| Paso 6 de `quickstart.md` | Los comandos de las dos imágenes y la guarda de peticiones en la imagen (seis casos) salen con 0. La guarda necesita unos segundos tras `docker compose up -d` antes de aceptar conexiones. |

@@ -1,11 +1,14 @@
 # Actualizaciones de dependencias, imágenes base y acciones (.claude/skills/security-audit).
-# Las actualizaciones de seguridad las abre Dependabot aparte, en cuanto se publica el aviso.
+# Las actualizaciones de seguridad las abre Dependabot aparte, en cuanto se publica el aviso; el cooldown
+# (7 días desde la publicación de la versión) solo afecta a las demás.
 version: 2
 updates:
   - package-ecosystem: maven
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       menores:
         update-types: [minor, patch]
@@ -14,6 +17,8 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       menores:
         update-types: [minor, patch]
@@ -22,8 +27,12 @@ updates:
     directories: [/backend, /frontend]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
