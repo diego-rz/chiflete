@@ -1,5 +1,5 @@
 import { subscribe } from "node:diagnostics_channel";
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { guard } from "./lib/request-guard";
 
 /**
@@ -18,7 +18,7 @@ export function start(): void {
   registry[STARTED] = true;
   subscribe("http.server.request.start", (message) => {
     // Una excepción aquí se reenvía como no capturada y tumbaría el proceso: se mira sin suponer nada.
-    const request = typeof message === "object" && message !== null ? (message as { request?: unknown }).request : undefined;
-    guard(request as IncomingMessage);
+    const delivered = typeof message === "object" && message !== null ? (message as { request?: unknown; response?: unknown }) : {};
+    guard(delivered.request as IncomingMessage, undefined, delivered.response as ServerResponse | undefined);
   });
 }

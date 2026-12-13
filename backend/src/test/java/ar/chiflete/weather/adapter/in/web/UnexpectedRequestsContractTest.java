@@ -796,6 +796,67 @@ class UnexpectedRequestsContractTest {
     }
 
     // =====================================================================================
+    // Cabeceras que identifican el producto (FR-037, FR-038)
+    // =====================================================================================
+
+    /** Cabeceras cuyo fin es identificar el producto, la versión o el servidor (FR-037). */
+    private static final Set<String> PRODUCT_HEADERS = Set.of("server", "x-powered-by", "x-aspnet-version",
+            "x-aspnetmvc-version", "x-generator", "x-application-context", "x-runtime", "x-version", "x-served-by",
+            "x-backend-server", "via");
+
+    /** Nombres de productos y plataformas que ninguna cabecera, sea cual sea su nombre, puede publicar. */
+    private static final Pattern PRODUCT_NAMES = Pattern.compile(
+            "tomcat|spring|jetty|undertow|netty|apache|coyote|\\bjava\\b|\\bjdk\\b|next\\.?js|\\bnode\\b|\\bexpress\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Una respuesta de cada clase que produce el backend: correctas, rechazos, errores y métodos sin uso. */
+    static Stream<Arguments> everyKindOfResponse() {
+        String oversized = " ".repeat(2000);
+        return Stream.of(
+                Arguments.of("GET", CITIES + "?query=cordoba", 200, null),
+                Arguments.of("GET", WEATHER + "?" + COORDINATES, 200, null),
+                Arguments.of("GET", FORECAST + "?" + COORDINATES, 200, null),
+                Arguments.of("POST", NEAREST, 200, LOCATION),
+                Arguments.of("HEAD", CITIES + "?query=cordoba", 200, null),
+                Arguments.of("OPTIONS", CITIES, 200, null),
+                Arguments.of("GET", CITIES + "?query=ab", 400, null),
+                Arguments.of("GET", CITIES + "?query=cordoba&x=%ZZ", 400, null),
+                Arguments.of("POST", NEAREST, 400, "{}"),
+                Arguments.of("GET", "/nope", 404, null),
+                Arguments.of("GET", "/api/v1/unknown", 404, null),
+                Arguments.of("GET", "/actuator/env", 404, null),
+                Arguments.of("POST", "/nope", 404, null),
+                Arguments.of("POST", CITIES + "?query=cordoba", 405, null),
+                Arguments.of("DELETE", WEATHER + "?" + COORDINATES, 405, null),
+                Arguments.of("GET", NEAREST, 405, null),
+                Arguments.of("GET", CITIES + "?query=cordoba", 406, "Accept: text/html"),
+                Arguments.of("POST", NEAREST, 413, oversized),
+                Arguments.of("POST", NEAREST, 415, "<location/>"));
+    }
+
+    @ParameterizedTest(name = "{0} {1} ({2}): la respuesta no lleva cabeceras de producto (005, FR-037, FR-038)")
+    @MethodSource("everyKindOfResponse")
+    void noResponseCarriesProductHeaders(String method, String target, int status, String content) {
+        Response response = switch (status) {
+            case 406 -> call(method, target, content);
+            case 415 -> callWith(method, target, "application/xml", content.getBytes(StandardCharsets.UTF_8));
+            case 413, 400, 200 -> method.equals("POST")
+                    ? callWith(method, target, JSON, content.getBytes(StandardCharsets.UTF_8))
+                    : call(method, target);
+            default -> method.equals("POST")
+                    ? callWith(method, target, JSON, "{}".getBytes(StandardCharsets.UTF_8))
+                    : call(method, target);
+        };
+
+        assertThat(response.status()).as("respuesta: %s", response.body()).isEqualTo(status);
+        assertThat(response.headers().keySet()).as("(005, FR-037) cabeceras de la respuesta %s %s", method, target)
+                .doesNotContainAnyElementsOf(PRODUCT_HEADERS);
+        response.headers().forEach((name, value) -> assertThat(value)
+                .as("(005, FR-037) valor de la cabecera %s en %s %s", name, method, target)
+                .doesNotContainPattern(PRODUCT_NAMES));
+    }
+
+    // =====================================================================================
     // Apoyo
     // =====================================================================================
 

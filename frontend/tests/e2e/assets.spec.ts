@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 
 /**
  * 003, research R8 y FR-028: la fuente es la local servida por la propia aplicación y el

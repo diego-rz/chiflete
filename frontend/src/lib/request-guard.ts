@@ -5,6 +5,11 @@
  *
  * No responde: cambia la petición para que lo que Next.js ya sabe hacer dé la respuesta uniforme.
  *
+ * - **Cabeceras de protección** (005, US4, FR-031 a FR-036, FR-038, research R7). Fija en la respuesta las
+ *   cinco de `security-headers.ts` antes de decidir nada, así que las llevan también las respuestas que
+ *   Next.js genera por su cuenta (404 y 405 de texto plano, redirecciones). Con `setHeader`, que
+ *   sustituye: si `headers()` de Next.js pone la misma, queda una sola.
+ *
  * - **Destino**. Solo se entiende un camino (`/...`) o una URL absoluta, de la que se toma el camino y la
  *   consulta. Cualquier otro destino (`*`, `host:80`, vacío...) se dirige a la ruta que responde 404.
  * - **Método**. En la página y en los recursos estáticos solo se admiten GET y HEAD; en `/api/*`, los siete
@@ -24,6 +29,7 @@
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { securityHeaders } from "./security-headers";
 
 /** Cabecera interna que marca una consulta mal codificada. Solo la fija esta guarda. */
 export const GUARD_HEADER = "x-chiflete-guard";
@@ -44,6 +50,11 @@ export interface GuardedRequest {
   headers: Record<string, string | string[] | undefined>;
 }
 
+/** Lo que la guarda necesita de la respuesta: un `ServerResponse` de Node la cumple. */
+export interface GuardedResponse {
+  setHeader(name: string, value: string): unknown;
+}
+
 /** Métodos que se atienden en la página y en los recursos estáticos. */
 const PAGE_METHODS = new Set(["GET", "HEAD"]);
 
@@ -60,7 +71,12 @@ const ABSOLUTE_FORM = /^[a-z][a-z\d+.-]*:\/\//i;
 /** Método que cada destino rechaza o, en la API, responde como no admitido o inexistente. */
 const REJECTED_METHOD = "DELETE";
 
-export function guard(request: GuardedRequest, resources: StaticResources = builtResources): void {
+export function guard(
+  request: GuardedRequest,
+  resources: StaticResources = builtResources,
+  response?: GuardedResponse,
+): void {
+  if (response !== undefined) protect(response);
   try {
     // Antes que nada: lo que el cliente envíe con este nombre no puede influir en lo que se decide.
     delete request.headers[GUARD_HEADER];
@@ -90,6 +106,31 @@ export function guard(request: GuardedRequest, resources: StaticResources = buil
     }
   } catch (error) {
     report(error);
+  }
+}
+
+/**
+ * Pone las cabeceras de protección. Un fallo con una no impide las demás ni la decisión sobre la petición:
+ * se registra sin datos y sigue (Principio IV).
+ */
+function protect(response: GuardedResponse): void {
+  let headers;
+  try {
+    // Una respuesta que no es la de Node (el canal cambió) es un solo aviso, no uno por cabecera.
+    if (typeof (response as Partial<GuardedResponse> | null)?.setHeader !== "function") {
+      throw new TypeError("la respuesta no admite cabeceras");
+    }
+    headers = securityHeaders();
+  } catch (error) {
+    report(error);
+    return;
+  }
+  for (const { key, value } of headers) {
+    try {
+      response.setHeader(key, value);
+    } catch (error) {
+      report(error);
+    }
   }
 }
 

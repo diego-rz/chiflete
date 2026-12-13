@@ -10,7 +10,9 @@ import {
   guard,
   staticResources,
   type GuardedRequest,
+  type GuardedResponse,
 } from "@/lib/request-guard";
+import { securityHeaders } from "@/lib/security-headers";
 
 /**
  * Guarda de peticiones (005, FR-027, FR-079, research R6): decide sobre la petición antes de que Next.js
@@ -488,5 +490,98 @@ describe("la guarda nunca lanza (FR-027)", () => {
     const incoming = { method: "GET", url: "/x" } as unknown as GuardedRequest;
 
     expect(() => guard(incoming)).not.toThrow();
+  });
+});
+
+
+describe("cabeceras de protección (005, US4, FR-031 a FR-036, FR-038, research R7)", () => {
+  /** Una respuesta de Node: una cabecera por nombre, sin importar las mayúsculas, y la última escritura gana. */
+  function response(): GuardedResponse & { stored: Map<string, string> } {
+    const stored = new Map<string, string>();
+    return { stored, setHeader: (name, value) => stored.set(name.toLowerCase(), String(value)) };
+  }
+
+  const expected = new Map(securityHeaders().map(({ key, value }) => [key.toLowerCase(), value]));
+
+  it.each([
+    ["la página", "GET", "/"],
+    ["un recurso estático", "GET", "/_next/static/chunks/app.js"],
+    ["la API", "GET", "/api/cities?query=cordoba"],
+    ["la API con contenido", "POST", "/api/nearest-city"],
+    ["un método que no se admite", "TRACE", "/"],
+    ["una ruta de la API con barra final (redirección)", "GET", "/api/cities/"],
+    ["una ruta con dos barras", "GET", "//"],
+    ["el destino `*`", "OPTIONS", "*"],
+    ["un camino de la API mal codificado", "GET", "/api/%ZZ"],
+  ])("pone las cinco cabeceras en %s", (_name, method, url) => {
+    const out = response();
+
+    guard(request(method, url), () => false, out);
+
+    expect(out.stored).toEqual(expected);
+  });
+
+  it("las pone también cuando la petición no tiene URL ni método", () => {
+    const out = response();
+
+    guard({ headers: {} }, () => false, out);
+
+    expect(out.stored).toEqual(expected);
+  });
+
+  it("la guarda sigue decidiendo sobre la petición con una respuesta presente", () => {
+    const incoming = request("PUT", "/");
+
+    guard(incoming, () => false, response());
+
+    expect(incoming.method).toBe("DELETE");
+  });
+
+  it("sin respuesta, la guarda se comporta como antes", () => {
+    const incoming = request("PUT", "/");
+
+    expect(() => guard(incoming)).not.toThrow();
+    expect(incoming.method).toBe("DELETE");
+  });
+
+  it("fija cada cabecera una sola vez: no usa append, que duplicaría la de headers() de Next.js", () => {
+    const calls: string[] = [];
+    const out: GuardedResponse = { setHeader: (name) => void calls.push(name.toLowerCase()) };
+
+    guard(request("GET", "/"), () => false, out);
+
+    expect(calls.sort()).toEqual([...expected.keys()].sort());
+  });
+
+  it.each([undefined, null, {}, { setHeader: "no es una función" }, "texto", 42])(
+    "una respuesta inesperada (%j) no lanza ni impide decidir sobre la petición",
+    (unexpected) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const incoming = request("PUT", "/");
+
+      expect(() => guard(incoming, () => false, unexpected as unknown as GuardedResponse)).not.toThrow();
+      expect(incoming.method).toBe("DELETE");
+      vi.restoreAllMocks();
+    },
+  );
+
+  it("si fijar una cabecera falla, lo registra sin datos de la petición, intenta las demás y sigue", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fixed: string[] = [];
+    const out: GuardedResponse = {
+      setHeader: (name) => {
+        if (name.toLowerCase() === "x-frame-options") throw new Error("zqmsecret");
+        fixed.push(name.toLowerCase());
+      },
+    };
+    const incoming = request("PUT", "/zqmsecret");
+
+    expect(() => guard(incoming, () => false, out)).not.toThrow();
+
+    expect(incoming.method).toBe("DELETE");
+    expect(fixed).toHaveLength(expected.size - 1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0]?.[0])).not.toContain("zqmsecret");
+    vi.restoreAllMocks();
   });
 });

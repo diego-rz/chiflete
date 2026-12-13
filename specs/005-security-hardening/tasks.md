@@ -160,12 +160,12 @@ description: "Task list for feature 005-security-hardening"
 
 **Independent Test**: cabeceras por tipo de respuesta y recorrido completo sin avisos.
 
-- [ ] T037 [US4] **[ACEPTACIÓN]** `tests/e2e/browser-protections.spec.ts`: en la página, un recurso estático, la API, un 400, un 404 de página y de API, un 405, un 413 y una redirección, los valores exactos de research R7 (FR-031, FR-032, FR-033, FR-034, FR-035, FR-036, FR-038) y ninguna cabecera de producto (FR-037); otro origen no puede mostrar la página en un marco (FR-032); la única relajación es la de los scripts en línea (FR-039).
-- [ ] T038 [US4] **[ACEPTACIÓN]** `tests/e2e/policy.ts`, que hace fallar la prueba ante un evento `securitypolicyviolation`, usado en los recorridos existentes de 001 a 004 en tema claro y oscuro (FR-031, SC-007). No cambia lo que afirman.
-- [ ] T039 [P] [US4] **[CONTRATO]** Añadir a `UnexpectedRequestsContractTest` que ninguna respuesta del backend lleva cabeceras de producto (FR-037; ya se cumple).
-- [ ] T040 [US4] `src/lib/security-headers.ts`, usado por `request-guard.ts` y por `headers()` de `next.config.ts`; además `poweredByHeader: false` e `images.unoptimized: true`. Prueba unitaria antes: `'unsafe-eval'` solo en desarrollo. Cubre FR-031 a FR-039.
-- [ ] T041 [US4] `src/components/WeatherScene.tsx` y `src/app/globals.css`: la escena neutra toma sus valores de una clase con `var(--background)` y sin `style` en el HTML del servidor. Ampliar antes `WeatherScene.test.tsx`. Cubre FR-031 y FR-039. **Terminado**: mismos colores calculados que antes.
-- [ ] T042 [US4] Documentar las cabeceras, la relajación y cómo añadir un origen en `frontend/README.md`, y cerrar la fase con `make test` en verde.
+- [X] T037 [US4] **[ACEPTACIÓN]** `tests/e2e/browser-protections.spec.ts`: en la página, un recurso estático, la API, un 400, un 404 de página y de API, un 405, un 413 y una redirección, los valores exactos de research R7 (FR-031, FR-032, FR-033, FR-034, FR-035, FR-036, FR-038) y ninguna cabecera de producto (FR-037); otro origen no puede mostrar la página en un marco (FR-032); la única relajación es la de los scripts en línea (FR-039).
+- [X] T038 [US4] **[ACEPTACIÓN]** `tests/e2e/policy.ts`, que hace fallar la prueba ante un evento `securitypolicyviolation`, usado en los recorridos existentes de 001 a 004 en tema claro y oscuro (FR-031, SC-007). No cambia lo que afirman.
+- [X] T039 [P] [US4] **[CONTRATO]** Añadir a `UnexpectedRequestsContractTest` que ninguna respuesta del backend lleva cabeceras de producto (FR-037; ya se cumple).
+- [X] T040 [US4] `src/lib/security-headers.ts`, usado por `request-guard.ts` y por `headers()` de `next.config.ts`; además `poweredByHeader: false` e `images.unoptimized: true`. Prueba unitaria antes: `'unsafe-eval'` solo en desarrollo. Cubre FR-031 a FR-039.
+- [X] T041 [US4] `src/components/WeatherScene.tsx` y `src/app/globals.css`: la escena neutra toma sus valores de una clase con `var(--background)` y sin `style` en el HTML del servidor. Ampliar antes `WeatherScene.test.tsx`. Cubre FR-031 y FR-039. **Terminado**: mismos colores calculados que antes.
+- [X] T042 [US4] Documentar las cabeceras, la relajación y cómo añadir un origen en `frontend/README.md`, y cerrar la fase con `make test` en verde.
 
 **Checkpoint**: 001 a 004 funcionan con la política activa.
 

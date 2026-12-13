@@ -62,6 +62,27 @@ describe("instrumentation (005, research R6)", () => {
     expect(request.headers).not.toHaveProperty("x-chiflete-guard");
   });
 
+  it("la respuesta que entrega el canal recibe las cabeceras de protección (005, US4)", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    const { register } = await import("@/instrumentation");
+    await register();
+    const names: string[] = [];
+    const response = { setHeader: (name: string) => void names.push(name.toLowerCase()) };
+
+    listeners[0]?.(
+      { request: { method: "GET", url: "/", headers: {} }, response, socket: {}, server: {} },
+      "http.server.request.start",
+    );
+
+    expect(names.sort()).toEqual([
+      "content-security-policy",
+      "permissions-policy",
+      "referrer-policy",
+      "x-content-type-options",
+      "x-frame-options",
+    ]);
+  });
+
   it.each([undefined, null, 42, "texto", {}, { request: null }, { request: "texto" }])(
     "un mensaje inesperado (%j) no lanza: lo registra sin datos y sigue",
     async (message) => {

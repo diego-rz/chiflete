@@ -40,8 +40,14 @@ export function WeatherScene({ view, onRefresh }: Props) {
     "data-condition": variant.kind === "neutral" ? "none" : variant.condition,
     "data-daylight": variant.kind === "neutral" ? "none" : variant.daylight,
     "data-stale": String(stale),
+    // La escena neutral no escribe `style` (005, US4): su clase da los mismos valores desde `globals.css`.
     style: sceneVariables(variant, stale),
-    className: "bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)",
+    // Clases completas y separadas: Tailwind las detecta en el código fuente como texto, y `text-(--ink)${...}`
+    // pegado a una interpolación no se reconoce y la tinta de la escena se perdería.
+    className:
+      variant.kind === "neutral"
+        ? "scene-neutral bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)"
+        : "bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)",
   };
   const sky = (
     <div key={variant.kind === "neutral" ? "neutral" : `${variant.condition}-${variant.daylight}`} className="motion-safe:animate-fade-in">

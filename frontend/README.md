@@ -171,6 +171,61 @@ research R6). Orden de decisión (FR-080): 404, 405, 415, 413, 400.
   levanta su propio servidor (`tests/e2e/own-server.ts`) para leer lo que escribe en su salida y
   comprobar que no registra errores. Exige el build standalone y `ps`.
 
+## Protecciones del navegador (005)
+
+Toda respuesta que genera la aplicación lleva cinco cabeceras con los valores exactos de
+`specs/005-security-hardening/research.md` (R7): la página, los recursos estáticos, la API, los rechazos
+(`400`, `404`, `405`, `413`, `415`) y las redirecciones (FR-031 a FR-036, FR-038;
+[ADR 0006](../docs/adr/0006-guarda-de-peticiones-del-frontend.md)). Ninguna lleva `X-Powered-By` ni otra
+cabecera que identifique el producto (FR-037).
+
+| Cabecera | Valor | Requisito |
+|----------|-------|-----------|
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` | FR-031, FR-032 |
+| `X-Frame-Options` | `DENY` (navegadores sin `frame-ancestors`) | FR-032 |
+| `X-Content-Type-Options` | `nosniff` | FR-033 |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | FR-034 |
+| `Permissions-Policy` | `geolocation=(self), camera=(), microphone=()` | FR-035, FR-036 |
+
+- **Una sola definición**: `src/lib/security-headers.ts` (`securityHeaders()`, `contentSecurityPolicy()`).
+  La usan dos mecanismos, y cada cabecera sale una sola vez (los dos fijan el valor, no lo añaden):
+  - la guarda de peticiones (`src/lib/request-guard.ts`, ver "Peticiones no previstas (005)") las pone en la
+    respuesta que entrega el canal `http.server.request.start`, antes de que Next.js la procese, así que las
+    llevan también las que Next.js genera por su cuenta (el `404` y el `405` de texto plano de
+    `/_next/static/*`, las redirecciones `308`, el `404` del destino `*`). Un fallo al fijar una cabecera se
+    registra sin datos de la petición y no impide las demás;
+  - `headers()` de `next.config.ts` (`source: "/:path*"`) las mantiene en la página y la API si el canal de
+    Node, que se documenta como experimental, dejara de emitir. No alcanza las redirecciones.
+- **`next.config.ts`**: además, `poweredByHeader: false` (sin `X-Powered-By`) e `images.unoptimized: true`
+  (no se publica la ruta de optimización de imágenes, que no se usa). Las cabeceras `x-nextjs-cache`,
+  `x-nextjs-prerender` y `x-nextjs-stale-time` informan del estado de la caché de la plataforma, no
+  identifican el producto, y quedan fuera de FR-037.
+- **Única relajación (FR-039)**: `script-src 'unsafe-inline'`. Next.js escribe en el HTML estático scripts
+  propios cuyo contenido cambia en cada build; un nonce exigiría generar cada página por petición (se
+  perdería la página estática) y los hashes no tienen soporte oficial. `style-src` no se relaja: el HTML
+  del servidor no lleva atributos `style`. La escena neutral de `WeatherScene` toma sus valores de la clase
+  `.scene-neutral` de `globals.css` (`var(--background)`, los mismos colores de antes), y las escenas con
+  condición, la insignia de UV y los retardos de animación fijan sus estilos desde JavaScript (CSSOM), que
+  la política no restringe. Cualquier componente nuevo que renderice un `style` en el servidor provocará un
+  aviso `securitypolicyviolation`, y los recorridos E2E fallarán.
+- **Desarrollo**: `next dev` añade `'unsafe-eval'` a `script-src` (React lo usa solo ahí para reconstruir
+  pilas de errores). Lo decide `NODE_ENV === "development"`; el build y las pruebas no lo llevan.
+- **Cómo añadir un origen** (una imagen, una API o una tipografía de otro sitio): en `contentSecurityPolicy()`
+  añade el origen exacto (`https://cdn.ejemplo.net`, nunca `*` ni un esquema) a la directiva que lo
+  necesita (`img-src`, `connect-src`, `font-src`...; si la directiva no existe, se agrega con `'self'` y el
+  origen: `img-src 'self' https://cdn.ejemplo.net`). Es un cambio deliberado: el valor exacto está fijado
+  en `tests/unit/lib/security-headers.test.ts` y en `tests/e2e/browser-protections.spec.ts`, y en
+  `research.md` (R7) y en esta tabla, que deben cambiar en el mismo cambio, con su justificación en el
+  plan (FR-039). Un origen que reciba datos de la persona (la ubicación, el texto buscado) contradice
+  la privacidad de la funcionalidad y exige una decisión propia.
+- **Pruebas**: `tests/unit/lib/security-headers.test.ts` (valores, `'unsafe-eval'` solo en desarrollo,
+  `next.config.ts`), `tests/unit/lib/request-guard.test.ts` y `tests/unit/instrumentation.test.ts` (la
+  guarda fija las cinco, una vez, y no lanza), y `WeatherScene.test.tsx` (sin `style` en el HTML del
+  servidor). En E2E, `browser-protections.spec.ts` (cabeceras exactas por tipo de respuesta, marco ajeno,
+  geolocalización, recursos de otro origen) y, en todos los recorridos de 001 a 004, `tests/e2e/policy.ts`
+  (los specs lo importan en lugar de `@playwright/test`), que hace fallar la prueba ante cualquier evento
+  `securitypolicyviolation`; `policy-journey.spec.ts` recorre la aplicación completa en tema claro y oscuro.
+
 ## Presentación del tiempo (003)
 
 Ver [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md).
@@ -349,6 +404,9 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
   tanda de "vill…", Rawson, Puerto Madryn, las ubicaciones 15,5 / 20,5 y 15,6 / 20,6, y las
   respuestas lentas de "lent…" y Zapala). El simulador cuenta lo que recibe y lo que el cliente
   corta (`GET /__stats`). Las pruebas de búsqueda de 001 a 004 esperan 350 ms tras escribir.
+- Protecciones del navegador (005): ver "Protecciones del navegador (005)". Los specs E2E importan
+  `test` y `expect` de `tests/e2e/policy.ts`, que añade un detector automático de incumplimientos de la
+  política de contenido.
 - Contenido acotado (005): ver "Contenido acotado (005)". Las E2E con 300 MB generan el contenido en
   flujo, sin reservarlo en memoria.
 - La geolocalización se simula con `context.grantPermissions(["geolocation"])` y

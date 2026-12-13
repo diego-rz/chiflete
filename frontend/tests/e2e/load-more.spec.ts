@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 import { expectMobileFriendly } from "./mobile";
 
 test("Ver más resultados añade tandas de 5 hasta agotarlos", async ({ page }) => {

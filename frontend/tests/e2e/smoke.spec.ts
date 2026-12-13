@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 import { expectMobileFriendly } from "./mobile";
 
 test("la página carga en español, a 320 px y con la atribución de los datos", async ({ page }) => {
