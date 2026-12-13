@@ -126,7 +126,7 @@ description: "Task list for feature 005-security-hardening"
 
 ### Pruebas de aceptación y de contrato
 
-- [ ] T029 [US3] **[CONTRATO]** `test/adapter/in/web/UnexpectedRequestsContractTest.java`, servidor HTTP real, tabla de casos; en todos, cuerpo `INVALID_REQUEST` o ninguno (FR-028), cero llamadas a proveedores (FR-026), ningún registro de error ni contenido de la petición en el registro (FR-030, SC-006):
+- [X] T029 [US3] **[CONTRATO]** `test/adapter/in/web/UnexpectedRequestsContractTest.java`, servidor HTTP real, tabla de casos; en todos, cuerpo `INVALID_REQUEST` o ninguno (FR-028), cero llamadas a proveedores (FR-026), ningún registro de error ni contenido de la petición en el registro (FR-030, SC-006):
   - coordenadas ausentes, vacías, fuera de rango, con exponente, espacios, sufijos o sin dígitos a un lado del punto → 400; `%2B1.5`, `0`, `±90` y `±180` se aceptan, y `+1.5` sin codificar es un espacio y da 400: se valida el valor decodificado (FR-023);
   - posición de inicio vacía, negativa, 100, enorme o no entera → 400; omitida vale 0 y 99 se acepta (FR-024);
   - `null`, lista, texto, objeto vacío, números como texto, fuera de rango y JSON ilegible → 400; `1e1` se acepta (FR-025);
@@ -134,7 +134,7 @@ description: "Task list for feature 005-security-hardening"
   - consulta con codificación no válida → 400 en las cuatro operaciones (FR-079);
   - combinaciones de motivos, en el orden 404, 405, 415, 406, 413, 400 y 503, incluido un contenido de más de 1024 bytes enviado por partes junto con una consulta mal codificada → 413 (FR-080);
   - contenido declarado y no enviado, o de 300 MB por partes, en rutas y operaciones que no lo aceptan: se responde sin esperarlo y con los bytes aceptados acotados (FR-081, SC-005).
-- [ ] T030 [US3] **[ACEPTACIÓN]** `tests/e2e/unexpected-requests.spec.ts`, con `node:http` y `node:net` contra el build; el backend simulado no recibe ninguna de las rechazadas por el frontend y el servidor no registra errores (FR-026, FR-030):
+- [X] T030 [US3] **[ACEPTACIÓN]** `tests/e2e/unexpected-requests.spec.ts`, con `node:http` y `node:net` contra el build; el backend simulado no recibe ninguna de las rechazadas por el frontend y el servidor no registra errores (FR-026, FR-030):
   - en `/api/*`, los mismos valores, contenidos, codificaciones y combinaciones que T029, salvo el 406, que solo da el backend (FR-023, FR-024, FR-025, FR-028, FR-079, FR-080). El formato de los parámetros lo rechaza el backend: aquí se comprueba que se reenvían sin cambiar;
   - métodos (FR-027): OPTIONS → 204 con `Allow: GET, HEAD, OPTIONS` o, en `nearest-city`, `OPTIONS, POST`; HEAD como GET y, en `nearest-city`, 405; el resto de métodos registrados → 405 con el mismo `Allow`;
   - página y recursos estáticos: GET y HEAD se atienden y todos los demás, también OPTIONS, → 405; una ruta desconocida → 404, y en `/api/`, 404 con el cuerpo del contrato con cualquier método, con barra final o con el camino mal codificado (FR-027);
@@ -143,12 +143,12 @@ description: "Task list for feature 005-security-hardening"
 
 ### Implementación
 
-- [ ] T031 [P] [US3] `main/domain/CitySearchQuery.java`: `0 ≤ offset ≤ 99` antes de sumar, con su prueba unitaria antes (incluye `Integer.MAX_VALUE`). Cubre FR-024.
-- [ ] T032 [US3] Ampliar `RequestLimits` con el formato de los parámetros en crudo y la codificación, después del tamaño; crear `main/adapter/in/web/{ApiErrorController,RequestGuardFilter}.java` y registrar el filtro en `WebConfig` con las rutas `PATH_*` generadas; ampliar `ApiExceptionHandler`. Cubre FR-023 a FR-028 y FR-079 a FR-081. Detalle en research R9.
-- [ ] T033 [US3] `backend/src/main/resources/application.yaml`: `spring.web.error.*` en lugar de `server.error.*`, sin recursos estáticos, sin conversión de textos a números y sin el aviso de ruta no encontrada. Cubre FR-025, FR-027, FR-030 y FR-053.
-- [ ] T034 [US3] `src/lib/request-guard.ts`, `src/instrumentation.ts` y `src/instrumentation-node.ts` según research R6 (método, camino, barra final y marca de consulta), con `tests/unit/lib/request-guard.test.ts` antes. La guarda **nunca lanza**: con una petición sin URL, una respuesta que rechaza cabeceras o un mensaje inesperado, la prueba comprueba que no hay excepción y que se registra una línea estructurada sin datos de la petición. Cubre FR-027 y FR-079. **Terminado**: `npm run build` sin avisos; la parte de T030 sobre la guarda, en verde.
-- [ ] T035 [US3] `src/app/api/[[...path]]/route.ts` (404 del contrato) y las cuatro rutas de `src/app/api/*/route.ts`: `OPTIONS` propio (204) y métodos no admitidos (405), ambos con el `Allow` real de la tabla de research R6, 400 con la marca de consulta, parámetros reenviados como texto sin `Number()`, y validación de la forma y el rango del contenido en `nearest-city`. Pruebas unitarias de ruta antes. Cubre FR-023 a FR-028, FR-079 y FR-080.
-- [ ] T036 [US3] Documentar el orden de los rechazos, la guarda y las particularidades verificadas en `backend/README.md` y `frontend/README.md`, y cerrar la fase con `make test` en verde.
+- [X] T031 [P] [US3] `main/domain/CitySearchQuery.java`: `0 ≤ offset ≤ 99` antes de sumar, con su prueba unitaria antes (incluye `Integer.MAX_VALUE`). Cubre FR-024.
+- [X] T032 [US3] Ampliar `RequestLimits` con el formato de los parámetros en crudo y la codificación, después del tamaño; crear `main/adapter/in/web/{ApiErrorController,RequestGuardFilter}.java` y registrar el filtro en `WebConfig` con las rutas `PATH_*` generadas; ampliar `ApiExceptionHandler`. Cubre FR-023 a FR-028 y FR-079 a FR-081. Detalle en research R9.
+- [X] T033 [US3] `backend/src/main/resources/application.yaml`: `spring.web.error.*` en lugar de `server.error.*`, sin recursos estáticos, sin conversión de textos a números y sin el aviso de ruta no encontrada. Cubre FR-025, FR-027, FR-030 y FR-053.
+- [X] T034 [US3] `src/lib/request-guard.ts`, `src/instrumentation.ts` y `src/instrumentation-node.ts` según research R6 (método, camino, barra final y marca de consulta), con `tests/unit/lib/request-guard.test.ts` antes. La guarda **nunca lanza**: con una petición sin URL, una respuesta que rechaza cabeceras o un mensaje inesperado, la prueba comprueba que no hay excepción y que se registra una línea estructurada sin datos de la petición. Cubre FR-027 y FR-079. **Terminado**: `npm run build` sin avisos; la parte de T030 sobre la guarda, en verde.
+- [X] T035 [US3] `src/app/api/[[...path]]/route.ts` (404 del contrato) y las cuatro rutas de `src/app/api/*/route.ts`: `OPTIONS` propio (204) y métodos no admitidos (405), ambos con el `Allow` real de la tabla de research R6, 400 con la marca de consulta, parámetros reenviados como texto sin `Number()`, y validación de la forma y el rango del contenido en `nearest-city`. Pruebas unitarias de ruta antes. Cubre FR-023 a FR-028, FR-079 y FR-080.
+- [X] T036 [US3] Documentar el orden de los rechazos, la guarda y las particularidades verificadas en `backend/README.md` y `frontend/README.md`, y cerrar la fase con `make test` en verde.
 
 **Checkpoint**: ninguna petición incorrecta produce un 5xx.
 

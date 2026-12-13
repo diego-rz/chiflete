@@ -1,17 +1,24 @@
 package ar.chiflete.weather.adapter.in.web;
 
 import java.io.IOException;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import ar.chiflete.weather.adapter.in.web.model.Error;
 import ar.chiflete.weather.adapter.in.web.model.Error.CodeEnum;
@@ -58,6 +65,32 @@ public class ApiExceptionHandler {
         ContentRejection.send(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     }
 
+    /**
+     * Método no admitido (005, FR-027): lo normal es que el filtro de entrada ya lo haya respondido
+     * ({@link RequestGuardFilter}); esto cubre lo que Spring MVC decida por su cuenta.
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<Error> methodNotAllowed(HttpRequestMethodNotSupportedException ex) {
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED);
+        Set<HttpMethod> supported = ex.getSupportedHttpMethods();
+        if (supported != null && !supported.isEmpty()) {
+            response.allow(supported.toArray(HttpMethod[]::new));
+        }
+        return response.contentType(MediaType.APPLICATION_JSON).body(new Error(CodeEnum.INVALID_REQUEST));
+    }
+
+    /** Ruta que no se publica (005, FR-027), también si la pide el contenedor por su cuenta. */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    ResponseEntity<Error> notFound(Exception ex) {
+        return error(HttpStatus.NOT_FOUND, CodeEnum.INVALID_REQUEST);
+    }
+
+    /** Formato de respuesta que no se ofrece (005, FR-027): sin cuerpo, no hay formato en el que darlo. */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    ResponseEntity<Void> notAcceptable(HttpMediaTypeNotAcceptableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
     @ExceptionHandler(NoCityFoundException.class)
     ResponseEntity<Error> noCityFound(NoCityFoundException ex) {
         return error(HttpStatus.NOT_FOUND, CodeEnum.NO_CITY_FOUND);
@@ -90,7 +123,8 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
     }
 
+    /** El tipo se fija: con otro formato pedido, el cuerpo del contrato sale igual (005, FR-028). */
     static ResponseEntity<Error> error(HttpStatus status, CodeEnum code) {
-        return ResponseEntity.status(status).body(new Error(code));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new Error(code));
     }
 }

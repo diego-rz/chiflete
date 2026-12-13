@@ -1,6 +1,7 @@
 import type { components } from "@/lib/api-types";
-import { rejection } from "@/lib/api-responses";
+import { locationOperationMethods, rejection } from "@/lib/api-responses";
 import { callBackend } from "@/lib/backend-client";
+import { BAD_QUERY, GUARD_HEADER } from "@/lib/request-guard";
 
 type UserLocation = components["schemas"]["UserLocation"];
 
@@ -16,7 +17,9 @@ const JSON_TYPE = /^\s*application\/json\s*(;|$)/i;
  *
  * Es la única operación que acepta contenido, y lo acota (005, US2). Se rechaza en este orden, sin que
  * ninguna petición rechazada llegue al backend (FR-026, FR-080): tipo (415) → tamaño declarado (413) →
- * lectura acotada (413, cancelándola) → forma (400). Ni el tipo ni el tamaño declarado leen el contenido.
+ * lectura acotada (413, cancelándola) → codificación de la consulta y forma del contenido (400). Ni el tipo
+ * ni el tamaño declarado leen el contenido. La consulta no se usa, pero su codificación se comprueba como la
+ * de las demás operaciones (FR-079), y solo después de la lectura acotada, para que el 413 prevalezca.
  */
 export async function POST(request: Request): Promise<Response> {
   if (!JSON_TYPE.test(request.headers.get("content-type") ?? "")) return rejection(415);
@@ -25,19 +28,39 @@ export async function POST(request: Request): Promise<Response> {
   const content = await readBounded(request);
   if (!content.complete) return rejection(413, content.release);
 
-  let location: UserLocation;
-  try {
-    location = JSON.parse(content.text) as UserLocation;
-  } catch {
-    return rejection(400);
-  }
-  const forwarded: UserLocation = { latitude: location.latitude, longitude: location.longitude };
+  if (request.headers.get(GUARD_HEADER) === BAD_QUERY) return rejection(400);
+  const location = parseLocation(content.text);
+  if (location === null) return rejection(400);
   return callBackend(
     "NEAREST_CITY",
     "/api/v1/nearest-city",
-    { method: "POST", body: JSON.stringify(forwarded) },
+    { method: "POST", body: JSON.stringify(location) },
     request.signal,
   );
+}
+
+export const { GET, PUT, PATCH, DELETE, OPTIONS } = locationOperationMethods();
+
+/**
+ * La ubicación del contenido, o `null` si no es un objeto con latitud y longitud numéricas y dentro de
+ * rango (005, FR-025). Se admite cualquier forma de número válida en JSON (`1e1`); un texto no vale como
+ * número, y un exponente desbordado (`1e400`) no es finito. Solo se reenvían esos dos campos.
+ */
+function parseLocation(text: string): UserLocation | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const { latitude, longitude } = parsed as Record<string, unknown>;
+  if (!isCoordinate(latitude, 90) || !isCoordinate(longitude, 180)) return null;
+  return { latitude, longitude };
+}
+
+function isCoordinate(value: unknown, limit: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= -limit && value <= limit;
 }
 
 /** Tamaño que declara el cliente, o 0 si no lo declara o no es un entero (se decide entonces al leer). */
@@ -68,5 +91,10 @@ async function readBounded(request: Request): Promise<Content> {
     }
     pieces.push(value);
   }
-  return { complete: true, text: new TextDecoder().decode(Buffer.concat(pieces)) };
+  try {
+    return { complete: true, text: new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(pieces)) };
+  } catch {
+    // Bytes que no son UTF-8 válido: no es un JSON, y se rechaza como cualquier otro contenido ilegible.
+    return { complete: true, text: "" };
+  }
 }

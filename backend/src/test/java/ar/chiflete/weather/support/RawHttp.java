@@ -102,9 +102,18 @@ public final class RawHttp implements AutoCloseable {
 
     /** Lee la respuesta completa: hasta {@code Content-Length} o, si no lo hay, hasta que el servidor cierre. */
     public Response readResponse(Duration timeout) {
+        return readResponse(timeout, false);
+    }
+
+    /**
+     * Como {@link #readResponse(Duration)}; con {@code withoutBody} no espera cuerpo aunque la cabecera
+     * declare uno: es la respuesta a un {@code HEAD}, que solo lleva cabeceras (RFC 9110, 9.3.2).
+     * Una respuesta sin cuerpo por su estado (204, 304) ya se lee así.
+     */
+    public Response readResponse(Duration timeout, boolean withoutBody) {
         try {
             socket.setSoTimeout((int) timeout.toMillis());
-            return parse(socket.getInputStream(), opened);
+            return parse(socket.getInputStream(), opened, withoutBody);
         } catch (SocketTimeoutException e) {
             throw new AssertionError("El servidor no respondió en " + timeout.toMillis() + " ms", e);
         } catch (IOException e) {
@@ -186,7 +195,7 @@ public final class RawHttp implements AutoCloseable {
 
     // ---- Análisis de la respuesta ----
 
-    private static Response parse(InputStream in, long opened) throws IOException {
+    private static Response parse(InputStream in, long opened, boolean withoutBody) throws IOException {
         String statusLine = readLine(in);
         if (statusLine == null || !statusLine.startsWith("HTTP/1.")) {
             throw new IOException("Sin línea de estado: " + statusLine);
@@ -200,7 +209,9 @@ public final class RawHttp implements AutoCloseable {
         byte[] body;
         String length = headers.get("content-length");
         String encoding = headers.get("transfer-encoding");
-        if (length != null) {
+        if (withoutBody) {
+            body = new byte[0];
+        } else if (length != null) {
             body = in.readNBytes(Integer.parseInt(length));
         } else if (encoding != null && encoding.toLowerCase(Locale.ROOT).contains("chunked")) {
             body = readChunked(in);

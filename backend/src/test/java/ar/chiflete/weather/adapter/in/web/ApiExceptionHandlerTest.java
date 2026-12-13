@@ -3,6 +3,8 @@ package ar.chiflete.weather.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -115,8 +117,44 @@ class ApiExceptionHandlerTest {
                 .andExpect(content().json("{\"code\":\"PROVIDER_TIMEOUT\"}", true));
     }
 
+    @Test
+    void anUnsupportedMethodReturns405WithTheContractBodyAndTheRealAllow(CapturedOutput output) throws Exception {
+        mvc.perform(put("/test/number").param("value", "1").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "GET"))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("{\"code\":\"INVALID_REQUEST\"}", true));
+
+        assertThat(output.getAll()).doesNotContain("Unexpected error");
+    }
+
+    @Test
+    void aFormatNotOfferedReturns406WithoutBody(CapturedOutput output) throws Exception {
+        mvc.perform(get("/test/json").accept(MediaType.TEXT_PLAIN))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(content().string(""));
+
+        assertThat(output.getAll()).doesNotContain("Unexpected error");
+    }
+
+    @Test
+    void aMissingResourceReturns404WithTheContractBodyWhateverFormatIsAsked(CapturedOutput output) throws Exception {
+        mvc.perform(get("/test/nope").accept(MediaType.TEXT_HTML))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("{\"code\":\"INVALID_REQUEST\"}", true));
+
+        // El aviso de ruta no encontrada del servlet se silencia en application.yaml: se comprueba con la aplicación completa.
+        assertThat(output.getAll()).doesNotContain("Unexpected error");
+    }
+
     @RestController
     static class TestOnlyController {
+
+        @GetMapping(value = "/test/json", produces = MediaType.APPLICATION_JSON_VALUE)
+        String json() {
+            return "{}";
+        }
 
         @GetMapping("/test/busy")
         String busy(@RequestParam("provider") Provider provider, @RequestParam("reason") BusyReason reason) {

@@ -183,7 +183,10 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   volver al contenedor para no esperar un contenido que no llega. En el frontend, la ruta `nearest-city`
   y `src/lib/api-responses.ts` (`rejection`); el 413 y el 415 cierran la conexión tras un margen de
   50 ms (ver el README del frontend: sin margen, el cliente perdía el cuerpo). El contenido enviado a
-  rutas que no lo aceptan (FR-081) queda para la fase de US3.
+  rutas que no lo aceptan, y toda ruta, método o consulta no previstos (FR-023 a FR-028, FR-079 a FR-081),
+  tienen su propia sección en los README: en el backend `RequestGuardFilter`, `QueryParameters` y
+  `ApiErrorController`; en el frontend la guarda `src/lib/request-guard.ts` (instrumentation, canal
+  `http.server.request.start`) y la ruta `src/app/api/[[...path]]`.
 
 ## Pruebas
 

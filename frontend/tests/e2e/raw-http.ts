@@ -27,12 +27,15 @@ export interface Streamed {
   bytesWritten: number;
   /** Se envió todo lo ofrecido. */
   completed: boolean;
+  /** Milisegundos desde que se abrió la conexión hasta que se terminó de enviar, o `null` si no se terminó. */
+  sendFinishedMs: number | null;
 }
 
 const PIECE = 64 * 1024;
 
-export function head(method: string, path: string, headers: string[]): string {
-  return [`${method} ${path} HTTP/1.1`, "Host: localhost", "Connection: close", ...headers, "", ""].join("\r\n");
+export function head(method: string, path: string, headers: string[], keepAlive = false): string {
+  const connection = keepAlive ? "Connection: keep-alive" : "Connection: close";
+  return [`${method} ${path} HTTP/1.1`, "Host: localhost", connection, ...headers, "", ""].join("\r\n");
 }
 
 /** Un JSON válido seguido de espacios hasta ocupar exactamente `size` bytes. */
@@ -83,11 +86,16 @@ export class RawConnection {
    * pasa cuando el servidor responde y corta la conexión con contenido sin leer: el cierre puede
    * adelantarse a la última parte, aunque el estado y el cuerpo ya estén recibidos. Una parte
    * cortada por la mitad o la ausencia de cuerpo siguen siendo un fallo.
+   *
+   * Con `noBody`, la respuesta termina con las cabeceras, aunque declare un tamaño: es la de un `HEAD`.
    */
-  async response(timeoutMs: number, options: { allowUnterminated?: boolean } = {}): Promise<RawResponse | null> {
+  async response(
+    timeoutMs: number,
+    options: { allowUnterminated?: boolean; noBody?: boolean } = {},
+  ): Promise<RawResponse | null> {
     const deadline = performance.now() + timeoutMs;
     for (;;) {
-      const parsed = this.parse(options.allowUnterminated === true);
+      const parsed = this.parse(options.allowUnterminated === true, options.noBody === true);
       if (parsed !== null) return parsed;
       if (this.closed || performance.now() >= deadline) return null;
       await this.changed(deadline - performance.now());
@@ -115,6 +123,7 @@ export class RawConnection {
     this.socket.write(options.head);
     const headBytes = Buffer.byteLength(options.head);
     let completed = false;
+    let sendFinishedMs: number | null = null;
 
     const writer = (async () => {
       let remaining = offered;
@@ -132,6 +141,7 @@ export class RawConnection {
       if (remaining === 0 && !this.socket.destroyed) {
         if (chunked) this.socket.write("0\r\n\r\n");
         completed = true;
+        sendFinishedMs = performance.now() - this.opened;
       }
     })();
 
@@ -140,9 +150,10 @@ export class RawConnection {
     await Promise.race([writer, new Promise<void>((resolve) => setTimeout(resolve, options.graceMs))]);
     const bytesWritten = Math.max(0, this.socket.bytesWritten - headBytes);
     const finished = completed;
+    const finishedAt: number | null = sendFinishedMs;
     await this.close();
     await writer;
-    return { response, bytesWritten, completed: finished };
+    return { response, bytesWritten, completed: finished, sendFinishedMs: finishedAt };
   }
 
   async close(): Promise<void> {
@@ -155,8 +166,14 @@ export class RawConnection {
   private drained(): Promise<void> {
     return new Promise((resolve) => {
       // Solo el vaciado o el cierre: el resto de eventos no pueden liberar el búfer, o el contenido se acumularía.
-      this.socket.once("drain", () => resolve());
-      this.socket.once("close", () => resolve());
+      // El que no ocurre se retira: con cientos de vaciados, los oyentes pendientes se acumularían.
+      const done = () => {
+        this.socket.off("drain", done);
+        this.socket.off("close", done);
+        resolve();
+      };
+      this.socket.on("drain", done);
+      this.socket.on("close", done);
     });
   }
 
@@ -175,7 +192,7 @@ export class RawConnection {
   }
 
   /** Analiza lo recibido: `null` mientras la respuesta no esté completa. */
-  private parse(allowUnterminated: boolean): RawResponse | null {
+  private parse(allowUnterminated: boolean, noBody = false): RawResponse | null {
     const data = Buffer.concat(this.chunks);
     const end = data.indexOf("\r\n\r\n");
     if (end < 0) return null;
@@ -189,7 +206,9 @@ export class RawConnection {
     const rest = data.subarray(end + 4);
     let body: Buffer | null = null;
     let terminated = true;
-    if (headers["content-length"] !== undefined) {
+    if (noBody) {
+      body = Buffer.alloc(0);
+    } else if (headers["content-length"] !== undefined) {
       const length = Number(headers["content-length"]);
       if (rest.length >= length) body = rest.subarray(0, length);
     } else if ((headers["transfer-encoding"] ?? "").toLowerCase().includes("chunked")) {
@@ -255,4 +274,11 @@ export async function receivedByMockBackend(prefix: string): Promise<number> {
   return Object.entries(received)
     .filter(([key]) => key.startsWith(prefix))
     .reduce((total, [, n]) => total + n, 0);
+}
+
+/** Todas las claves de lo que recibió el backend simulado, con su cuenta (tests/e2e/mock-backend.mts). */
+export async function mockBackendKeys(): Promise<Record<string, number>> {
+  const response = await fetch("http://127.0.0.1:4010/__stats");
+  const { received } = (await response.json()) as { received: Record<string, number> };
+  return received;
 }

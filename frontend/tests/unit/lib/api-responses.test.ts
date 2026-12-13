@@ -1,6 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLOSE_GRACE_MS, rejection } from "@/lib/api-responses";
+import {
+  CLOSE_GRACE_MS,
+  LOCATION_ALLOW,
+  READ_ALLOW,
+  locationOperationMethods,
+  notFound,
+  readOperationMethods,
+  rejection,
+  unknownRouteMethods,
+} from "@/lib/api-responses";
 import type { components } from "@/lib/api-types";
 
 const invalidRequest = { code: "INVALID_REQUEST" } satisfies components["schemas"]["Error"];
@@ -66,4 +75,66 @@ describe("rejection (005, FR-028)", () => {
     // El 400 se entrega sin esperar: no hay ningún temporizador pendiente.
     expect(await rejection(400).text()).toBe('{"code":"INVALID_REQUEST"}');
   });
+});
+
+describe("rutas y métodos que la API no atiende (005, FR-027, FR-028)", () => {
+  it("una ruta desconocida responde 404 con el cuerpo del contrato y sin Allow", async () => {
+    const response = notFound();
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("allow")).toBeNull();
+    expect(await response.json()).toEqual(invalidRequest);
+  });
+
+  it("las rutas de lectura anuncian GET, HEAD y OPTIONS", () => {
+    expect(READ_ALLOW).toBe("GET, HEAD, OPTIONS");
+    expect(LOCATION_ALLOW).toBe("OPTIONS, POST");
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "una ruta de lectura responde %s con 405, el cuerpo del contrato y el Allow real",
+    async (method) => {
+      const response = readOperationMethods()[method]();
+
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe(READ_ALLOW);
+      expect(response.headers.get("content-type")).toContain("application/json");
+      expect(await response.json()).toEqual(invalidRequest);
+    },
+  );
+
+  it.each(["GET", "PUT", "PATCH", "DELETE"] as const)(
+    "la operación de ubicación responde %s con 405 y el Allow real",
+    async (method) => {
+      const response = locationOperationMethods()[method]();
+
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe(LOCATION_ALLOW);
+      expect(await response.json()).toEqual(invalidRequest);
+    },
+  );
+
+  it("OPTIONS responde 204 sin cuerpo y con el Allow real de cada ruta", async () => {
+    for (const [handlers, allow] of [
+      [readOperationMethods(), READ_ALLOW],
+      [locationOperationMethods(), LOCATION_ALLOW],
+    ] as const) {
+      const response = handlers.OPTIONS();
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("allow")).toBe(allow);
+      expect(await response.text()).toBe("");
+    }
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const)(
+    "una ruta desconocida responde %s con 404, incluido OPTIONS",
+    async (method) => {
+      const response = unknownRouteMethods()[method]();
+
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual(invalidRequest);
+    },
+  );
 });

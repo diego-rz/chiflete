@@ -45,7 +45,7 @@ dato.
 ar.chiflete.weather
 ├── domain/                 Modelo y reglas puras (sin Spring ni Jackson)
 ├── application/            Casos de uso y puertos (sin Spring ni Jackson); ProviderGate: topes y pausas
-├── adapter/in/web/         Controlador, traducción de errores (ApiExceptionHandler) y límite del contenido (RequestLimits)
+├── adapter/in/web/         Controlador, traducción de errores (ApiExceptionHandler, ApiErrorController), filtro de entrada (RequestGuardFilter), límite del contenido y comprobación de parámetros (RequestLimits, QueryParameters)
 ├── adapter/out/            ProviderCalls: traduce los fallos de cualquier proveedor
 ├── adapter/out/openmeteo/  Clientes de Open-Meteo (búsqueda, consulta por id, clima)
 ├── adapter/out/geonames/   Cliente de GeoNames (localidad más cercana)
@@ -131,7 +131,10 @@ Open-Meteo no requiere clave para uso no comercial.
 
 | Situación | Respuesta |
 |-----------|-----------|
-| Parámetros inválidos (texto de menos de 3 o más de 100 caracteres, `offset + limit > 100`, coordenadas fuera de rango, cuerpo JSON ausente o ilegible) | `400 {"code":"INVALID_REQUEST"}` |
+| Parámetros inválidos (texto de menos de 3 o más de 100 caracteres, `offset` fuera de 0 a 99, `offset + limit > 100`, coordenadas ausentes, con otro formato o fuera de rango, consulta con codificación no válida, cuerpo JSON ausente, ilegible o con otra forma): ver "Peticiones no previstas" | `400 {"code":"INVALID_REQUEST"}` |
+| Ruta que no se publica, con cualquier método | `404 {"code":"INVALID_REQUEST"}` |
+| Método que la ruta no admite | `405 {"code":"INVALID_REQUEST"}` con `Allow` |
+| Formato de respuesta que no se ofrece (`Accept`) | `406`, sin cuerpo |
 | `nearest-city`: ninguna localidad de 1 000 habitantes o más a 300 km o menos, u Open-Meteo no conoce su id | `404 {"code":"NO_CITY_FOUND"}` |
 | Open-Meteo o GeoNames responden con error, son inaccesibles o devuelven algo ilegible; credencial de GeoNames ausente; pronóstico sin ningún día | `502 {"code":"PROVIDER_UNAVAILABLE"}` |
 | Un proveedor no responde a tiempo (búsqueda, clima y pronóstico: 1 s de conexión, 3 s de tope; `nearest-city`: 1,5 s de conexión, 2 s de tope por llamada) | `504 {"code":"PROVIDER_TIMEOUT"}` |
@@ -223,11 +226,74 @@ cupo (FR-026).
   descarta primero el contenido que no se leyó al terminar la petición, y un cliente que declara un
   tamaño y no lo envía dejaría la respuesta retenida hasta que venza su tiempo de espera. Con el cierre
   de la conexión, Tomcat no sigue recibiendo lo que el cliente ofrezca.
-- **Alcance**: el interceptor se registra solo para esa ruta (`config/WebConfig`). El contenido
-  enviado a las demás rutas y operaciones (FR-081) queda para una fase posterior de 005.
+- **Alcance**: el 413 por tamaño declarado se decide solo en `POST /api/v1/nearest-city`. El contenido
+  enviado a las demás rutas y operaciones no se lee (FR-081): ver "Peticiones no previstas".
 - **Pruebas**: `BoundedContentContractTest` (servidor HTTP real y sockets en bruto con `support/RawHttp`:
   límite exacto, tamaño declarado sin enviar, 300 MB por partes y declarados, tipos, orden, un rechazo no
   consume y gana al 503) y `RequestLimitsTest` (la lectura acotada y el interceptor).
+
+## Peticiones no previstas (005)
+
+Una petición incorrecta recibe un error del cliente conforme al contrato, nunca un 5xx, sin llamar a
+ningún proveedor ni consumir cupo (FR-023 a FR-030, FR-079 a FR-081; [ADR 0006](../docs/adr/0006-guarda-de-peticiones-del-frontend.md),
+research R9). Cuando hay varios motivos prevalece el primero de este orden (FR-080), que es el orden en que
+se decide:
+
+| Orden | Motivo | Respuesta | Quién lo decide |
+|-------|--------|-----------|-----------------|
+| 1 | Ruta que no se publica (con cualquier método, también OPTIONS y TRACE, y sea cual sea el `Accept`) | `404 {"code":"INVALID_REQUEST"}` | `RequestGuardFilter` |
+| 2 | Método que la ruta publicada no admite | `405 {"code":"INVALID_REQUEST"}` con `Allow` | `RequestGuardFilter` |
+| 3 | Tipo del contenido (solo `nearest-city`) | `415` | Spring, al elegir la operación (`consumes`) |
+| 4 | Formato de respuesta que no se ofrece | `406`, sin cuerpo | Spring, al elegir la operación (`produces`) |
+| 5 | Contenido de más de 1024 bytes (solo `nearest-city`) | `413` | `RequestLimits` (tamaño declarado o lectura acotada) |
+| 6 | Parámetros, codificación o forma del contenido | `400 {"code":"INVALID_REQUEST"}` | `RequestLimits`, `QueryParameters` y el dominio |
+| 7 | Saturación | `503 {"code":"SERVICE_BUSY"}` | `ProviderGate` (los servicios), solo para una petición válida |
+
+- **Rutas y métodos publicados**: `RequestGuardFilter` toma las rutas de las constantes `PATH_*` que genera
+  el contrato, y las compara tal como llegan, sin normalizar: una variante (barra final, `;x=1`, codificada)
+  no es la ruta publicada. HEAD acompaña a GET; OPTIONS lo responde Spring MVC con `200` y el `Allow`
+  real (`GET,HEAD,OPTIONS`, o `POST,OPTIONS` en `nearest-city`); cualquier otro método registrado
+  (`PUT`, `PATCH`, `DELETE`, `TRACE`, `PROPFIND`…) es `405`, también el que Tomcat acepta sin que Spring
+  lo conozca. Salud y métricas (`/actuator/health` y `/actuator/metrics`, con lo que cuelga de ellas) siguen
+  en el mismo puerto hasta que pasen al de operación; cualquier otra ruta de Actuator es `404`.
+- **TRACE**: el conector lo admite (`config/WebConfig`, `setAllowTrace(true)`) para que lo responda el
+  filtro. Con el valor por omisión, el contenedor lo rechazaría antes de saber si la ruta existe; y si
+  llegara al servlet, este repetiría las cabeceras de la petición en la respuesta.
+- **Cuerpo de los errores**: `{"code":"INVALID_REQUEST"}` con `application/json` fijado, aunque se pida
+  otro formato. El `406` y la respuesta a HEAD no llevan cuerpo. `ApiErrorController` da el mismo cuerpo a los
+  errores del cliente que el contenedor resuelve sin pasar por Spring MVC (los 5xx, ninguno); no se publica
+  como ruta. Una ruta con la codificación rota (`/api/v1/%ZZ`) la rechaza el propio contenedor con su
+  página de error mínima, sin el camino ni el motivo y sin registro.
+- **Alcance del filtro**: decide estado y cuerpo de cada respuesta y entrega o no entrega la petición a
+  Spring; no añade cabeceras de caché ni de protección (eso es de otra fase). La petición global
+  `OPTIONS *` no llega al filtro: la responde el propio contenedor con `200` y la lista de métodos que
+  conoce, sin cuerpo, y el backend solo se alcanza por la red interna.
+- **Parámetros** (`QueryParameters`, aplicado por `RequestLimits` como interceptor en las operaciones de
+  lectura): la consulta se decodifica a mano **antes** de que Spring o Tomcat la lean. Es lo que permite
+  rechazar formas que la conversión de Spring admite (`+1`, un valor vacío que toma el valor por omisión),
+  y evita que Tomcat registre el parámetro mal codificado con su valor. Coordenadas: `[+-]?\d+(\.\d+)?` sobre
+  el valor ya decodificado (en una URL el `+` sin codificar es un espacio, así que `+1.5` se rechaza y
+  `%2B1.5` se acepta); `offset` y `limit`: solo dígitos; el rango lo decide el dominio. Una coordenada
+  ausente es `400` de Spring. La codificación (UTF-8 válido, `%` con dos dígitos hexadecimales ASCII) se
+  comprueba en las cuatro operaciones y en todos los parámetros, usados o no.
+- **`nearest-city`**: su consulta no se usa, pero su codificación también se comprueba, y **después** de la
+  lectura acotada del contenido (`RequestBodyAdvice.afterBodyRead`), para que un contenido de más de 1024
+  bytes por partes con una consulta mal codificada sea `413` y no `400`.
+- **Contenido que la ruta no acepta** (FR-081, SC-005): ninguna ruta lo interpreta. El filtro de entrada
+  va por delante del de formularios de Spring (que leería el contenido de PUT, PATCH y DELETE), y un
+  rechazo entrega la respuesta antes de volver al contenedor (`ContentRejection`), con `Connection: close`
+  si la petición traía contenido. Tomcat descarta lo que el cliente ofrezca sin acumularlo.
+- **Dominio**: `CitySearchQuery` comprueba `0 ≤ offset ≤ 99` **antes** de sumar `offset + limit`: con
+  `Integer.MAX_VALUE` la suma desbordaría y parecería válida. `offset=99&limit=1` es válido.
+- **Configuración** (`application.yaml`): las propiedades de error son `spring.web.error.*` (Spring Boot 4;
+  `include-path: never`); sin recursos estáticos (`spring.web.resources.add-mappings: false`); un texto no
+  vale como número en el contenido de la ubicación (`spring.jackson.mapper.allow-coercion-of-scalars: false`);
+  y se silencia el aviso de ruta no encontrada del servlet (`PageNotFound`), que repite la ruta pedida.
+- **Pruebas**: `UnexpectedRequestsContractTest` (servidor HTTP real y sockets, una tabla de unos 560
+  casos: valores, métodos, rutas, formatos, codificaciones, combinaciones, contenido sin leer; tras cada
+  fila comprueba que el registro no tiene errores ni lo que envió el cliente), más `RequestGuardFilterTest`,
+  `QueryParametersTest`, `ApiExceptionHandlerTest`, `ApiErrorControllerTest`, `ApiErrorPageTest` y
+  `CitySearchQueryTest`.
 
 ## Observabilidad
 
@@ -259,7 +325,7 @@ Resultado de los puntos "pendientes de verificar" del plan (2026-11-09):
 | Starter web en Boot 4 | `spring-boot-starter-webmvc` (Spring Initializr). La versión del parent es `4.1.2`; Initializr la escribe como `4.1.2.RELEASE`, que no existe en Maven Central. |
 | `RestClient` y `spring.http.clients.*` | En Boot 4 están en un módulo aparte: hace falta `spring-boot-starter-restclient`. |
 | openapi-generator 7.26.0 con Boot 4.1.2 y Jackson 3 | Compila con `useSpringBoot4` y `useJackson3`. Los modelos usan `@NotNull` de `jakarta.validation` aun con `useBeanValidation=false`, así que se añade solo `jakarta.validation-api` (sin validador). Usan `org.springframework.lang.Nullable`, obsoleto en Spring 7: solo produce un aviso de compilación. |
-| `server.error.include-path` | Por defecto `always` en Boot 4.1.2; se fija en `never` (Principio IV). |
+| `server.error.include-path` | Por defecto `always` en Boot 4.1.2; se fija en `never` (Principio IV). Desde Boot 4 la propiedad es `spring.web.error.include-path` (005). |
 | Imagen `eclipse-temurin:25-jre` | Existe (Ubuntu 26.04, Java 25.0.5). No trae `curl` ni `wget`: el healthcheck usa `bash` y `/dev/tcp`. |
 | Validador de contrato con Spring Framework 7 | `swagger-request-validator-mockmvc` 3.0.0 es una reubicación de `openapi-request-validator-mockmvc` 3.0.0, que se usa directamente (solo en pruebas; trae Jackson 2 y swagger-parser en ámbito de prueba). Funciona con MockMvc de Spring 7 y detecta `null` y propiedades no permitidas. |
 | Etiqueta `uri` de `http.client.requests` | Conserva la plantilla (`/v1/search?name={name}&...`), sin el texto buscado (`SearchPrivacyTest`). |
@@ -307,3 +373,18 @@ Resultado de los puntos "pendientes de verificar" del plan de 005, fase de topes
 | Mensaje de arranque con un valor no válido (R4, T010) | Con `0`, un negativo, un decimal, un texto o un valor vacío en cualquiera de las cinco variables, el contexto no arranca y la cadena de causas nombra la propiedad completa (`LimitsConfigurationTest`). Un valor vacío no se sustituye por el de `application.yaml`: los topes no usan `@DefaultValue`, así que también impide arrancar. |
 | 429 de Open-Meteo con `retrieve()` | `RestClientResponseException` conserva las cabeceras y el cuerpo: `getResponseHeaders()` da `X-RateLimit-Window` y `getResponseBodyAs(...)` el motivo. Un cuerpo ilegible equivale a "cualquier otro 429" (pausa de 15 minutos). La traducción descarta la excepción original, así que ni la URL ni el texto del proveedor llegan a la de puerto. |
 | Cierre de reservas | Con 5 repeticiones de cada prueba de concurrencia de `ProviderGateTest` (demanda 10 veces el tope con hilos virtuales, éxitos, excepciones, `Error`, avisos de cupo y reservas sin llamar), el consumo en curso termina en 0. |
+
+Resultado de los puntos verificados en la fase de peticiones no previstas de 005 (2026-12-13):
+
+| Punto | Resultado |
+|-------|-----------|
+| Propiedades de error en Boot 4.1.2 | `server.error.*` figura como retirada (`replacement: spring.web.error.*`): sin migrar no se aplicaba ninguna. Ahora son `spring.web.error.*`. |
+| Clases de Boot 4 | `org.springframework.boot.webmvc.error.ErrorController`, `org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory` y `org.springframework.boot.web.servlet.FilterRegistrationBean`. `BasicErrorController` se retira solo al haber otro `ErrorController`. |
+| TRACE | Con el conector por omisión, Tomcat lo rechaza con 405 antes del filtro (también en una ruta que no existe, donde debe ser 404). Con `setAllowTrace(true)` llega al filtro, que lo responde. |
+| Métodos desconocidos (`PROPFIND`, `LOCK`…) | Tomcat los entrega al servlet: sin el filtro, Spring los resuelve como 500 en lugar de 405. |
+| Filtro de formularios | `OrderedFormContentFilter` (orden -9900) lee el contenido de PUT, PATCH y DELETE; el filtro de entrada se registra en `HIGHEST_PRECEDENCE + 10` y responde antes. |
+| Parámetros mal codificados | Tomcat los ignora y registra el valor; por eso se decodifica la consulta en crudo, antes de que nadie pida un parámetro. |
+| Conversión de Spring | Admite `+1` y `1e1` como entero o decimal, y un valor vacío toma el valor por omisión: por eso la forma se comprueba en crudo. |
+| Coerción de números | `MapperFeature.ALLOW_COERCION_OF_SCALARS` existe en Jackson 3.1.7 y desactivada rechaza `"-31.42"` como número. |
+| `OPTIONS` en rutas publicadas | Spring MVC responde `200` con el `Allow` real; los interceptores también se ejecutan para él, así que la comprobación de parámetros solo se aplica a GET y HEAD. |
+| `OPTIONS *` | La responde el contenedor con `200` y `Allow: GET, HEAD, POST, PUT, DELETE, OPTIONS, TRACE`, antes del filtro (comprobado contra el jar, 2026-12-13). |
