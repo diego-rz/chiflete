@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import nextConfig from "../../../next.config";
-import { contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
+import { API_CACHE_CONTROL, contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
 
 /**
  * Cabeceras de protección del navegador (005, US4, FR-031 a FR-036, FR-039, research R7). Con el servidor
@@ -71,6 +71,22 @@ describe("next.config.ts (FR-037, FR-038)", () => {
   it("headers() aplica las cinco cabeceras a todas las rutas, páginas y API incluidas", async () => {
     const rules = await nextConfig.headers?.();
 
-    expect(rules).toEqual([{ source: "/:path*", headers: securityHeaders() }]);
+    expect(rules?.[0]).toEqual({ source: "/:path*", headers: securityHeaders() });
+  });
+
+  it("headers() añade Cache-Control: no-store solo a la API, sin duplicar las cinco (005, FR-071)", async () => {
+    const rules = await nextConfig.headers?.();
+
+    expect(rules).toEqual([
+      { source: "/:path*", headers: securityHeaders() },
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+    ]);
+    expect(securityHeaders().map(({ key }) => key.toLowerCase())).not.toContain("cache-control");
+  });
+});
+
+describe("Cache-Control de la API (005, US8, FR-071)", () => {
+  it("es no-store: el único plazo de lo reutilizado es el de las respuestas guardadas del backend", () => {
+    expect(API_CACHE_CONTROL).toEqual({ key: "Cache-Control", value: "no-store" });
   });
 });

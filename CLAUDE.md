@@ -128,7 +128,22 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `adapter.out.geonames` implementa `NearbyPlaceFinder`; `adapter.out.metrics` implementa
   `UsageMetrics`. `adapter.out.ProviderCalls` traduce los fallos de cualquier proveedor a las
   excepciones de puerto, incluido el aviso de cupo agotado (`ProviderQuotaExhaustedException`).
-- **Sin persistencia ni caché.** Cada petición al backend hace una sola llamada al proveedor
+- **Sin persistencia; respuestas guardadas en memoria (005, FR-013 y FR-060 a FR-075,
+  `docs/adr/0005-uso-acotado-de-proveedores.md`).** Nada se escribe en disco ni en una base de datos.
+  Solo el clima actual y el pronóstico se guardan, por ciudad, en memoria del backend
+  (`RecentResponses`, `application.service`): 5 minutos desde que respondió el proveedor (servir no los
+  prolonga), 1 000 por tipo y, al llegar al máximo, se descarta la obtenida hace más tiempo. La clave es
+  el tipo de dato y las coordenadas de la ciudad (`CityCoordinates`, valor numérico exacto, `-0` igual a
+  `0`), nunca el texto buscado ni la ubicación del usuario; la búsqueda y `nearest-city` no se guardan.
+  Orden en los casos de uso: validar → guardada → topes → proveedor → guardar. Lo guardado se sirve aunque el
+  proveedor esté al tope, en pausa o caído, y no consume cupo. Se guarda la observación del proveedor, no el
+  resultado: la marca de desactualizado se calcula en cada petición y la hora es la de la observación. El
+  pronóstico se guarda solo con una zona legible (`ObservedForecast`, `timezone` de Open-Meteo) y si su
+  primer día es hoy en esa zona; deja de servirse al cambiar el día en la ciudad. Los fallos no se guardan.
+  Toda respuesta de `/api/*` lleva `Cache-Control: no-store` (`RequestGuardFilter` y la guarda del
+  frontend), para que ese plazo sea el único. El registro lleva `saved` y la métrica
+  `chiflete.responses` (`data`, `source`) cuenta lo atendido de cada origen.
+  Sin caché, cada petición no guardada hace una sola llamada al proveedor
   (1 s de conexión + 3 s de lectura), por debajo del límite de 5 s del frontend. La excepción es
   `POST /api/v1/nearest-city` (ver `docs/adr/0002-geocodificacion-inversa-geonames.md`): GeoNames
   y luego Open-Meteo `/v1/get`, con clientes propios de 1,5 s de conexión y 2 s de lectura cada
@@ -157,7 +172,7 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `ProviderGate`.
 - **Observabilidad**: `OperationLog` (capa de aplicación) escribe una línea ECS por petición con
   `operation`, `outcome`, `durationMs` y `offset` o coordenadas de la ciudad (`NEAREST_CITY` no
-  añade nada de la ubicación); con `SERVICE_BUSY` añade `provider` y `reason`. Actuator expone solo `health` y
+  añade nada de la ubicación); con `SERVICE_BUSY` añade `provider` y `reason`. Los éxitos de clima y pronóstico añaden `saved`. Actuator expone solo `health` y
   `metrics`, y por un acceso aparte (005, US5): ver "Acceso de operación" abajo.
 - **Acceso de operación (005, US5)**: `management.server.port: ${MANAGEMENT_PORT:8081}`. La API (8080) responde
   404 a `/actuator/*`; el 8081 solo publica `GET`/`HEAD`/`OPTIONS` sobre `/actuator/health` (sin detalles) y

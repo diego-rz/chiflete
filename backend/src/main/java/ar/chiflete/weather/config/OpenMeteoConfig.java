@@ -20,7 +20,10 @@ import ar.chiflete.weather.application.port.out.WeatherProvider;
 import ar.chiflete.weather.application.service.GetCurrentWeatherService;
 import ar.chiflete.weather.application.service.GetDailyForecastService;
 import ar.chiflete.weather.application.service.ProviderGate;
+import ar.chiflete.weather.application.service.RecentResponses;
 import ar.chiflete.weather.application.service.SearchCitiesService;
+import ar.chiflete.weather.domain.ObservedForecast;
+import ar.chiflete.weather.domain.WeatherObservation;
 
 /**
  * Conecta los puertos con Open-Meteo. Los clientes salen del {@link RestClient.Builder}
@@ -58,13 +61,13 @@ public class OpenMeteoConfig {
 
     @Bean
     GetCurrentWeather getCurrentWeather(WeatherProvider weatherProvider, Clock clock, ProviderGate gate,
-            UsageMetrics metrics) {
-        return new GetCurrentWeatherService(weatherProvider, clock, gate, metrics);
+            UsageMetrics metrics, RecentResponses<WeatherObservation> recent) {
+        return new GetCurrentWeatherService(weatherProvider, clock, gate, metrics, recent);
     }
 
     @Bean
-    GetDailyForecast getDailyForecast(DailyForecastProvider dailyForecastProvider, ProviderGate gate,
-            UsageMetrics metrics) {
-        return new GetDailyForecastService(dailyForecastProvider, gate, metrics);
+    GetDailyForecast getDailyForecast(DailyForecastProvider dailyForecastProvider, Clock clock, ProviderGate gate,
+            UsageMetrics metrics, RecentResponses<ObservedForecast> recent) {
+        return new GetDailyForecastService(dailyForecastProvider, clock, gate, metrics, recent);
     }
 }

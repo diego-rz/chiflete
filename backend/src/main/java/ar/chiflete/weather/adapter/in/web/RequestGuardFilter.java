@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
@@ -44,6 +45,16 @@ import jakarta.servlet.http.HttpServletResponse;
  * ruta nueva del contrato se publica sin tocar este filtro. Se compara la ruta tal como llega, sin
  * normalizar: una variante (barra final, parámetros de ruta, codificada) no es la ruta publicada.
  *
+ * <p>Toda respuesta del acceso de la API que llega a este filtro lleva {@code Cache-Control: no-store}, una
+ * sola vez, también la que entrega el propio filtro o la que resuelve el contenedor después (005, FR-071): el
+ * único plazo de lo que se reutiliza es el de las respuestas guardadas del backend (FR-061). Se fija antes
+ * de decidir nada y {@link ContentRejection} solo vacía el cuerpo (no las cabeceras), así que no se pierde.
+ * Quedan fuera los rechazos del propio conector, que se producen antes de cualquier filtro (ruta o consulta
+ * con caracteres no válidos o codificación rota, petición sin {@code Host} o con cabeceras desmesuradas,
+ * versión de protocolo no admitida, {@code CONNECT} y {@code OPTIONS *}): entregan una página de error
+ * mínima del contenedor, sin datos de la petición. Salud y métricas, que son del acceso de operación, no
+ * son la API y no lo llevan.
+ *
  * <p>La respuesta lleva el cuerpo del contrato y se entrega antes de volver al contenedor (ver
  * {@link ContentRejection}); {@code Connection: close} solo si la petición trae un contenido que no se
  * va a leer (FR-081). Nada de la petición se registra.
@@ -70,21 +81,24 @@ public class RequestGuardFilter extends OncePerRequestFilter {
     private final Set<String> roots;
     /** Ninguna ruta publicada acepta contenido: la petición pasa sin él (FR-081). */
     private final boolean hidesContent;
+    /** Es el filtro de la API: sus respuestas no se guardan fuera del backend (FR-071). */
+    private final boolean noStore;
 
-    private RequestGuardFilter(Map<String, Route> routes, Set<String> roots, boolean hidesContent) {
+    private RequestGuardFilter(Map<String, Route> routes, Set<String> roots, boolean hidesContent, boolean noStore) {
         this.routes = routes;
         this.roots = roots;
         this.hidesContent = hidesContent;
+        this.noStore = noStore;
     }
 
     /** El filtro del acceso de la API: las rutas del contrato. */
     public static RequestGuardFilter forApi() {
-        return new RequestGuardFilter(API_ROUTES, Set.of(), false);
+        return new RequestGuardFilter(API_ROUTES, Set.of(), false, true);
     }
 
     /** El filtro del acceso de operación: salud y métricas, solo de lectura. */
     public static RequestGuardFilter forOperations() {
-        return new RequestGuardFilter(Map.of(), OPERATIONAL_ROOTS, true);
+        return new RequestGuardFilter(Map.of(), OPERATIONAL_ROOTS, true, false);
     }
 
     @Override
@@ -94,6 +108,10 @@ public class RequestGuardFilter extends OncePerRequestFilter {
         String method = request.getMethod();
         Route route = routeOf(path);
 
+        if (noStore) {
+            // setHeader y no addHeader: una sola vez, aunque otro componente la fije después con el mismo valor.
+            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        }
         if (route == null) {
             reject(request, response, HttpStatus.NOT_FOUND, null);
         } else if (!route.methods().contains(method)) {

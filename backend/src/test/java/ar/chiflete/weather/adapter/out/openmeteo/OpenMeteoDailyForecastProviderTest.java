@@ -8,7 +8,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.springframework.web.client.RestClient;
 
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.DailyObservation;
+import ar.chiflete.weather.domain.ObservedForecast;
 
 class OpenMeteoDailyForecastProviderTest {
 
@@ -38,13 +41,17 @@ class OpenMeteoDailyForecastProviderTest {
         provider = new OpenMeteoDailyForecastProvider(builder.build());
     }
 
-    private List<DailyObservation> respond(String body) {
+    private ObservedForecast respondForecast(String body) {
         server.expect(requestTo(EXPECTED_URL))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
-        List<DailyObservation> days = provider.daily(-31.4135, -64.18105);
+        ObservedForecast forecast = provider.daily(-31.4135, -64.18105);
         server.verify();
-        return days;
+        return forecast;
+    }
+
+    private List<DailyObservation> respond(String body) {
+        return respondForecast(body).days();
     }
 
     @Test
@@ -163,5 +170,60 @@ class OpenMeteoDailyForecastProviderTest {
         assertThat(days.get(0).weatherCode()).isEqualTo(3);
         assertThat(days.get(1).sunrise()).isEqualTo(LocalDateTime.parse("2026-12-05T06:04"));
         assertThat(days.get(1).sunset()).isNull();
+    }
+
+    // ---- La zona de la ciudad (005, US8, FR-066) ----
+
+    @Test
+    void deliversTheTimeZoneOfTheCityNextToTheDays() {
+        ObservedForecast cordoba = respondForecast(Fixtures.read("daily-cordoba.json"));
+        assertThat(cordoba.zone()).contains(ZoneId.of("America/Argentina/Cordoba"));
+        assertThat(cordoba.days()).hasSize(7);
+
+        server.reset();
+        assertThat(respondForecast(Fixtures.read("daily-tokyo.json")).zone()).contains(ZoneId.of("Asia/Tokyo"));
+    }
+
+    @Test
+    void aMissingTimeZoneIsAnEmptyZoneAndTheDaysAreStillDelivered() {
+        String body = """
+                {"daily":{"time":["2026-12-04","2026-12-05"],"weather_code":[3,3]}}""";
+
+        ObservedForecast forecast = respondForecast(body);
+
+        assertThat(forecast.zone()).isEmpty();
+        assertThat(forecast.days()).hasSize(2);
+    }
+
+    @Test
+    void aNullOrBlankTimeZoneIsAnEmptyZone() {
+        String withNull = """
+                {"timezone":null,"daily":{"time":["2026-12-04"]}}""";
+        assertThat(respondForecast(withNull).zone()).isEmpty();
+
+        server.reset();
+        String blank = """
+                {"timezone":"","daily":{"time":["2026-12-04"]}}""";
+        assertThat(respondForecast(blank).zone()).isEmpty();
+    }
+
+    @Test
+    void anUnreadableTimeZoneIsAnEmptyZoneAndTheDaysAreStillDelivered() {
+        String body = """
+                {"timezone":"Nowhere/Unreadable_Zone","daily":{"time":["2026-12-04"],"weather_code":[3]}}""";
+
+        ObservedForecast forecast = respondForecast(body);
+
+        assertThat(forecast.zone()).isEqualTo(Optional.empty());
+        assertThat(forecast.days()).hasSize(1);
+        assertThat(forecast.days().getFirst().weatherCode()).isEqualTo(3);
+    }
+
+    @Test
+    void withoutDaysThereIsNoZoneEither() {
+        ObservedForecast forecast = respondForecast("{}");
+
+        assertThat(forecast.days()).isEmpty();
+        assertThat(forecast.zone()).isEmpty();
     }
 }

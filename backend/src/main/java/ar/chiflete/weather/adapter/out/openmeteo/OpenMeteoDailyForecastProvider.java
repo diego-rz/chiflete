@@ -1,10 +1,13 @@
 package ar.chiflete.weather.adapter.out.openmeteo;
 
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.web.client.RestClient;
 
@@ -16,6 +19,7 @@ import ar.chiflete.weather.application.port.out.DailyForecastProvider;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.DailyForecast;
 import ar.chiflete.weather.domain.DailyObservation;
+import ar.chiflete.weather.domain.ObservedForecast;
 
 /**
  * Pronóstico diario con la Forecast API de Open-Meteo (004, research R1). Es una consulta propia,
@@ -28,6 +32,10 @@ import ar.chiflete.weather.domain.DailyObservation;
  * {@code null}: en esos casos el dato de ese día queda ausente (research R10). Un amanecer o
  * atardecer ilegible también queda ausente; una fecha de {@code time} ilegible invalida la respuesta
  * ({@link ProviderUnavailableException}). El número de días lo marca {@code time}, como mucho 7.
+ *
+ * <p>Entrega también la zona horaria de la ciudad ({@code timezone}), que permite saber cuándo cambia
+ * su día (005, FR-066). Si falta o no se entiende, queda vacía y el resto de la respuesta sigue siendo
+ * válido.
  */
 public class OpenMeteoDailyForecastProvider implements DailyForecastProvider {
 
@@ -43,13 +51,13 @@ public class OpenMeteoDailyForecastProvider implements DailyForecastProvider {
     }
 
     @Override
-    public List<DailyObservation> daily(double latitude, double longitude) {
+    public ObservedForecast daily(double latitude, double longitude) {
         DailyResponse response = ProviderCalls.call(() -> client.get()
                 .uri(DAILY_URI, latitude, longitude)
                 .retrieve()
                 .body(DailyResponse.class), OpenMeteoQuota::translate);
         if (response == null || response.daily() == null || response.daily().time() == null) {
-            return List.of();
+            return new ObservedForecast(List.of(), Optional.empty());
         }
         Daily d = response.daily();
         int count = Math.min(d.time().size(), DailyForecast.MAX_DAYS);
@@ -67,7 +75,19 @@ public class OpenMeteoDailyForecastProvider implements DailyForecastProvider {
                     dateTime(at(d.sunrise(), i)),
                     dateTime(at(d.sunset(), i))));
         }
-        return days;
+        return new ObservedForecast(days, zone(response.timezone()));
+    }
+
+    /** Una zona que falta o no existe es un dato ausente: el pronóstico se entrega, pero no se guarda. */
+    private static Optional<ZoneId> zone(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(ZoneId.of(value));
+        } catch (DateTimeException e) {
+            return Optional.empty();
+        }
     }
 
     /** El valor del día {@code i}, o {@code null} si el array falta o es más corto. */
@@ -103,7 +123,7 @@ public class OpenMeteoDailyForecastProvider implements DailyForecastProvider {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record DailyResponse(Daily daily) {
+    record DailyResponse(String timezone, Daily daily) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

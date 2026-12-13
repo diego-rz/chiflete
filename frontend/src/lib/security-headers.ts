@@ -45,3 +45,11 @@ export function securityHeaders(development: boolean = process.env.NODE_ENV === 
     { key: "Permissions-Policy", value: "geolocation=(self), camera=(), microphone=()" },
   ];
 }
+
+/**
+ * Las respuestas de la API no las guardan el navegador ni los intermediarios (005, US8, FR-071): el único
+ * plazo de lo que se reutiliza es el de las respuestas guardadas del backend (FR-061). La guarda la pone en
+ * cada respuesta de `/api/*` y `headers()` de `next.config.ts` la mantiene en las que genera Next.js; con
+ * `setHeader` y un solo valor queda una sola. No es una de las cinco de protección: las páginas sí se pueden guardar.
+ */
+export const API_CACHE_CONTROL: SecurityHeader = { key: "Cache-Control", value: "no-store" };

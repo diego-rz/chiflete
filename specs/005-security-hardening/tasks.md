@@ -193,7 +193,7 @@ description: "Task list for feature 005-security-hardening"
 
 ### Pruebas de aceptación y de contrato
 
-- [ ] T046 [US8] **[ACEPTACIÓN]** `test/usage/SavedResponsesAcceptanceTest.java`, aplicación completa con `MutableClock`:
+- [X] T046 [US8] **[ACEPTACIÓN]** `test/usage/SavedResponsesAcceptanceTest.java`, aplicación completa con `MutableClock`:
   - 100 consultas en menos de 5 minutos, una llamada, para el clima y para el pronóstico (FR-013, SC-011); a los 5 minutos exactos se vuelve a pedir y servir no prolonga (FR-061, SC-012);
   - clave por tipo y valor numérico: `1`, `1.0` y `%2B1` coinciden, `-0` y `0` también, y una diferencia mínima no (FR-060);
   - búsqueda y ubicación llaman siempre (FR-062); tras un fallo, un tiempo agotado o un rechazo se vuelve a llamar (FR-063);
@@ -201,18 +201,18 @@ description: "Task list for feature 005-security-hardening"
   - con el proveedor saturado, en pausa o caído se sirve la guardada, que no consume (FR-065); clima guardado sin pronóstico: 200 y 503 (escenario 8);
   - cambio de día en la ciudad, en zonas a ambos lados de UTC: se vuelve a pedir (FR-066);
   - una observación que pasa de 2 horas mientras está guardada sale marcada (FR-067) con su hora original (FR-068).
-- [ ] T047 [P] [US8] **[ACEPTACIÓN]** `test/observability/SavedResponsesObservabilityTest.java`: `saved` en el registro de clima y pronóstico (FR-072); `chiflete.responses` por dato y origen, sin coordenadas ni nombres (FR-073); lo guardado no contiene texto buscado, ubicación ni forma de saber quién consultó (FR-070). Ampliar `LocationPrivacyTest` y `ForecastPrivacyTest` con una segunda consulta servida de lo guardado (FR-053).
-- [ ] T048 [P] [US8] **[CONTRATO]** `Cache-Control: no-store` en éxitos y errores de las operaciones de los dos componentes (FR-071): `test/adapter/in/web/NoStoreContractTest.java` y `tests/e2e/browser-protections.spec.ts`.
-- [ ] T049 [P] [US8] **[ACEPTACIÓN]** `tests/e2e/saved-weather.spec.ts`: "Actualizar" y "Reintentar" aceptan la misma observación y muestran su hora (FR-069, FR-068); clima completo con pronóstico saturado y "Reintentar" (escenario 8). La pantalla ya lo cumple.
+- [X] T047 [P] [US8] **[ACEPTACIÓN]** `test/observability/SavedResponsesObservabilityTest.java`: `saved` en el registro de clima y pronóstico (FR-072); `chiflete.responses` por dato y origen, sin coordenadas ni nombres (FR-073); lo guardado no contiene texto buscado, ubicación ni forma de saber quién consultó (FR-070). Ampliar `LocationPrivacyTest` y `ForecastPrivacyTest` con una segunda consulta servida de lo guardado (FR-053).
+- [X] T048 [P] [US8] **[CONTRATO]** `Cache-Control: no-store` en éxitos y errores de las operaciones de los dos componentes (FR-071): `test/adapter/in/web/NoStoreContractTest.java` y `tests/e2e/browser-protections.spec.ts`.
+- [X] T049 [P] [US8] **[ACEPTACIÓN]** `tests/e2e/saved-weather.spec.ts`: "Actualizar" y "Reintentar" aceptan la misma observación y muestran su hora (FR-069, FR-068); clima completo con pronóstico saturado y "Reintentar" (escenario 8). La pantalla ya lo cumple.
 
 ### Implementación
 
-- [ ] T050 [US8] `main/domain/CityCoordinates.java` y `main/application/service/RecentResponses.java` según data-model, con sus pruebas unitarias antes: 4 min 59,999 s, 5 min, reloj que retrocede, descarte, actualización de una clave y concurrencia. Cubre FR-060, FR-061 y FR-064.
-- [ ] T051 [P] [US8] `main/domain/ObservedForecast.java`; `DailyForecastProvider` y `main/adapter/out/openmeteo/OpenMeteoDailyForecastProvider.java` entregan la zona (`timezone`, opcional si falta o es ilegible). Casos antes en `OpenMeteoDailyForecastProviderTest`. Cubre FR-066.
-- [ ] T052 [US8] `GetCurrentWeatherService` y `GetDailyForecastService`: validar → guardada → topes → proveedor → guardar; `saved` en `OperationLog`; `UsageMetrics` con el origen; beans en `main/config/`. Pruebas unitarias antes. Cubre FR-013, FR-062, FR-063, FR-065 a FR-068, FR-070, FR-072 y FR-073.
-- [ ] T053 [US8] `no-store` en `RequestGuardFilter` y, para `/api/:path*`, en `next.config.ts`. Cubre FR-071.
-- [ ] T054 [US8] Aislar las pruebas existentes que repiten ciudad en un mismo contexto, sin cambiar lo que afirman.
-- [ ] T055 [US8] Documentar: decisión 5 de `docs/adr/0001-arquitectura-inicial.md` y "Sin persistencia ni caché" de `CLAUDE.md` (FR-075), con enlace al ADR 0005; `backend/README.md`; `security/profile.md` (datos en memoria). Cerrar la fase con `make test` en verde.
+- [X] T050 [US8] `main/domain/CityCoordinates.java` y `main/application/service/RecentResponses.java` según data-model, con sus pruebas unitarias antes: 4 min 59,999 s, 5 min, reloj que retrocede, descarte, actualización de una clave y concurrencia. Cubre FR-060, FR-061 y FR-064.
+- [X] T051 [P] [US8] `main/domain/ObservedForecast.java`; `DailyForecastProvider` y `main/adapter/out/openmeteo/OpenMeteoDailyForecastProvider.java` entregan la zona (`timezone`, opcional si falta o es ilegible). Casos antes en `OpenMeteoDailyForecastProviderTest`. Cubre FR-066.
+- [X] T052 [US8] `GetCurrentWeatherService` y `GetDailyForecastService`: validar → guardada → topes → proveedor → guardar; `saved` en `OperationLog`; `UsageMetrics` con el origen; beans en `main/config/`. Pruebas unitarias antes. Cubre FR-013, FR-062, FR-063, FR-065 a FR-068, FR-070, FR-072 y FR-073.
+- [X] T053 [US8] `no-store` en `RequestGuardFilter` y, para `/api/:path*`, en `next.config.ts`. Cubre FR-071.
+- [X] T054 [US8] Aislar las pruebas existentes que repiten ciudad en un mismo contexto, sin cambiar lo que afirman.
+- [X] T055 [US8] Documentar: decisión 5 de `docs/adr/0001-arquitectura-inicial.md` y "Sin persistencia ni caché" de `CLAUDE.md` (FR-075), con enlace al ADR 0005; `backend/README.md`; `security/profile.md` (datos en memoria). Cerrar la fase con `make test` en verde.
 
 **Checkpoint**: todas las historias P1 y P2 están completas.
 

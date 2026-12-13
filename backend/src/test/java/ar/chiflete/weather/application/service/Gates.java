@@ -8,6 +8,8 @@ import java.util.Map;
 
 import ar.chiflete.weather.application.port.out.BusyReason;
 import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ResponseData;
+import ar.chiflete.weather.application.port.out.ResponseSource;
 import ar.chiflete.weather.application.port.out.UsageMetrics;
 import ar.chiflete.weather.application.service.ProviderLimits.Limit;
 
@@ -32,17 +34,26 @@ public final class Gates {
                 clock);
     }
 
-    /** Anota los rechazos por saturación que se le informan. */
+    /** Anota los rechazos por saturación y las respuestas atendidas que se le informan. */
     public static final class RecordingMetrics implements UsageMetrics {
 
         public record Busy(Provider provider, BusyReason reason) {
         }
 
+        public record Response(ResponseData data, ResponseSource source) {
+        }
+
         public final List<Busy> busy = new ArrayList<>();
+        public final List<Response> responses = new ArrayList<>();
 
         @Override
         public void busy(Provider provider, BusyReason reason) {
             busy.add(new Busy(provider, reason));
+        }
+
+        @Override
+        public void response(ResponseData data, ResponseSource source) {
+            responses.add(new Response(data, source));
         }
     }
 }

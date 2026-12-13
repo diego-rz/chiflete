@@ -201,6 +201,50 @@ ningún período de los configurados el consumo pasaría del tope.
   porque cada una cuesta 3 créditos: el mínimo útil es 3. El estado se pierde al reiniciar, y con más de
   una instancia cada una llevaría su propia cuenta (ver el ADR).
 
+## Respuestas guardadas (005, US8)
+
+El clima actual y el pronóstico de una ciudad se guardan en memoria y se reutilizan durante 5 minutos, para
+que las consultas repetidas no gasten cupo ([ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md),
+FR-013 y FR-060 a FR-075). No hay base de datos ni disco: al reiniciar se pierde todo.
+
+- **Qué se guarda**: la `WeatherObservation` del proveedor y el `ObservedForecast` (días y zona horaria),
+  cada uno en su `RecentResponses` (`application.service`, beans de `config/RecentResponsesConfig`). La
+  búsqueda y la identificación por ubicación (`nearest-city`) no se guardan, ni el texto buscado, ni la
+  ubicación del usuario, ni los fallos, tiempos agotados o rechazos.
+- **Clave**: el tipo de dato y las coordenadas de la ciudad (`CityCoordinates`) por su valor numérico
+  exacto: `1`, `1.0` y `%2B1` son la misma coordenada, `-0` y `0` también, y una diferencia mínima es otra
+  ciudad.
+- **Vigencia**: `0 ≤ ahora − obtenida < 5 min`, contada desde que respondió el proveedor. Servir no la
+  prolonga y una edad negativa (reloj que retrocede) cuenta como vencida. Máximo 1 000 por tipo; al
+  llegar a él se descarta la obtenida hace más tiempo, no la de último uso. Dos consultas simultáneas de
+  una ciudad sin respuesta guardada llaman las dos al proveedor.
+- **Orden en los casos de uso**: validar → guardada → topes → proveedor → guardar. Lo guardado se sirve
+  aunque el proveedor esté al tope, en pausa o caído, y no consume cupo. Con el clima guardado y el
+  pronóstico no, el primero responde `200` y el segundo, `503`.
+- **Clima**: se guarda la observación, no el resultado: la marca de desactualizado (más de 2 h) se calcula
+  en cada petición y `observedAt` es siempre la hora de la observación.
+- **Pronóstico**: Open-Meteo entrega la zona de la ciudad en `timezone` (con `timezone=auto`). Se guarda solo
+  si esa zona es legible y `days[0]` es la fecha actual en ella; deja de servirse al empezar otro día en la
+  ciudad, aunque no hayan pasado 5 minutos. La fecha se calcula con `clock.instant().atZone(zona)`. Sin zona,
+  o con una ilegible, el pronóstico se entrega con `200` pero no se guarda.
+- **Cabeceras**: toda respuesta de la API lleva `Cache-Control: no-store` (`RequestGuardFilter`, una sola
+  vez, también en los rechazos que decide el propio filtro o que entrega la aplicación), para que el plazo
+  de 5 minutos sea el único. No la llevan los rechazos del propio conector del contenedor (una ruta con la
+  codificación rota, caracteres no válidos en la ruta o la consulta, petición sin `Host` o con cabeceras
+  desmesuradas, versión de protocolo no admitida, `CONNECT` y `OPTIONS *`): se resuelven antes de que
+  exista la aplicación, así que ningún filtro los alcanza. Son respuestas de error mínimas, sin datos de la
+  petición ni de ninguna ciudad, y no pasan por ninguna caché de la aplicación. La salud y las métricas,
+  del acceso de operación, tampoco la llevan.
+- **Observabilidad**: la línea de cada éxito de `CURRENT_WEATHER` y `DAILY_FORECAST` lleva `saved`
+  (`true` o `false`) y las mismas claves en los dos casos. `chiflete.responses` cuenta las peticiones
+  atendidas con éxito por `data` (`current_weather`, `daily_forecast`) y `source` (`saved`, `provider`);
+  las cuatro combinaciones existen desde el arranque con 0 y un fallo no cuenta. Ni el registro ni la métrica
+  llevan coordenadas ni nombres de ciudad.
+- **Pruebas**: `RecentResponsesTest`, `CityCoordinatesTest` y `ObservedForecastTest` (unitarias, con
+  `MutableClock`); `SavedResponsesAcceptanceTest`, `SavedResponsesObservabilityTest` y `NoStoreContractTest`
+  (aplicación completa). Los topes y las respuestas guardadas viven en beans que comparten los contextos de
+  prueba: cada clase usa ciudades propias o avanza su reloj más de 24 h.
+
 ## Contenido acotado
 
 `POST /api/v1/nearest-city` es la única operación que acepta contenido, y lo limita a **1024 bytes** y a
@@ -266,7 +310,8 @@ se decide:
   como ruta. Una ruta con la codificación rota (`/api/v1/%ZZ`) la rechaza el propio contenedor con su
   página de error mínima, sin el camino ni el motivo y sin registro.
 - **Alcance del filtro**: decide estado y cuerpo de cada respuesta y entrega o no entrega la petición a
-  Spring; no añade cabeceras de caché ni de protección (eso es de otra fase). La petición global
+  Spring; fija `Cache-Control: no-store` en toda respuesta del acceso de la API (005, FR-071; ver "Respuestas
+  guardadas"), y ninguna cabecera de protección (esas son del frontend). Salud y métricas no la llevan. La petición global
   `OPTIONS *` no llega al filtro: la responde el propio contenedor con `200` y la lista de métodos que
   conoce, sin cuerpo, y el backend solo se alcanza por la red interna.
 - **Parámetros** (`QueryParameters`, aplicado por `RequestLimits` como interceptor en las operaciones de
@@ -358,7 +403,8 @@ curl http://localhost:8081/actuator/metrics/chiflete.requests.busy
   `offset` o `latitude`/`longitude` (de la ciudad, nunca del usuario). En `NEAREST_CITY` solo se
   añade `providerStatus` si GeoNames devolvió un código de error: ni la ubicación del usuario, ni
   la ciudad, ni la distancia, ni la credencial. `DAILY_FORECAST` registra las coordenadas de la
-  ciudad y, si tiene éxito, `days` (cuántos días se devolvieron). Con `SERVICE_BUSY` se añaden
+  ciudad y, si tiene éxito, `days` (cuántos días se devolvieron). Los éxitos de `CURRENT_WEATHER` y
+  `DAILY_FORECAST` añaden `saved` (si se atendieron con una respuesta guardada). Con `SERVICE_BUSY` se añaden
   `provider` (`OPEN_METEO` o `GEONAMES`) y `reason` (`LIMIT_REACHED` o `QUOTA_EXHAUSTED`), con nivel
   `WARN` como los demás resultados que no son un éxito. Lo verifican `SearchPrivacyTest`,
   `LocationPrivacyTest`, `ForecastPrivacyTest`, `MetricsTest` y `BusyObservabilityTest`.
@@ -366,6 +412,9 @@ curl http://localhost:8081/actuator/metrics/chiflete.requests.busy
   `provider` (`open_meteo`, `geonames`) y `reason` (`limit_reached`, `quota_exhausted`). Las cuatro
   combinaciones existen desde el arranque con 0. Una ubicación con los dos proveedores saturados
   cuenta un solo rechazo, el de GeoNames. Ninguna etiqueta lleva datos de la petición.
+- `chiflete.responses`: contador de peticiones de clima y pronóstico atendidas con éxito, con las etiquetas
+  `data` (`current_weather`, `daily_forecast`) y `source` (`saved`, `provider`), con valor 0 desde el
+  arranque. Ver "Respuestas guardadas".
 - Actuator expone solo `health` y `metrics` (`/actuator/metrics/http.server.requests`,
   `/actuator/metrics/http.client.requests`), por el acceso de operación, no por el de la API.
 - Los errores HTTP solo llevan `{"code": ...}`; nunca trazas, rutas ni mensajes.

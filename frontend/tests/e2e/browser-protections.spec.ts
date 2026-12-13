@@ -17,6 +17,9 @@ import { head, RawConnection } from "./raw-http";
  *
  * Los valores se escriben aquí y no se leen de `src/lib/security-headers.ts`: la prueba mide lo que
  * pide la especificación, no lo que hace el código.
+ *
+ * 005, US8 (FR-071): toda respuesta de `/api/*`, correcta o de error, lleva `Cache-Control: no-store`,
+ * para que el plazo de las respuestas guardadas del backend sea el único. Va al final del archivo.
  */
 
 /** Las cinco cabeceras y su valor exacto (research R7). */
@@ -198,6 +201,48 @@ for (const probe of PROBES) {
 function portOf(baseURL: string | undefined): number {
   return Number(new URL(baseURL ?? "http://127.0.0.1:3100").port);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Las respuestas de la API no se guardan (005, US8, FR-071)
+// ---------------------------------------------------------------------------------------------
+
+/** Las respuestas de `/api/*` de la lista anterior: las de las cuatro operaciones y los rechazos de la guarda. */
+const API_PROBES = PROBES.filter((probe) => /^(la API|un 400 de la API|un 404 de API|un 405 de API|un 413|un 415)/.test(probe.name));
+
+/**
+ * Los errores que el proxy entrega cuando falla el backend o un proveedor, con los textos y ciudades del backend
+ * simulado que ninguna otra prueba cuenta (`tests/e2e/mock-backend.mts`): Resistencia (clima 502), Paraná
+ * (pronóstico 502), búsquedas "error...", "saturad..." y "lent..." (502, 503 y, pasados los 5 s del proxy, 504)
+ * y una ubicación sin ciudad cerca (404).
+ */
+const API_ERRORS: Probe[] = [
+  { name: "la API: búsqueda con el proveedor caído", status: 502, send: (r) => viaRequest(r, "/api/cities?query=errorprotecciones") },
+  { name: "la API: clima con el proveedor caído", status: 502, send: (r) => viaRequest(r, "/api/current-weather?latitude=-27.46056&longitude=-58.98389") },
+  { name: "la API: pronóstico con el proveedor caído", status: 502, send: (r) => viaRequest(r, "/api/daily-forecast?latitude=-31.73197&longitude=-60.5238") },
+  { name: "la API: búsqueda con el servicio saturado", status: 503, send: (r) => viaRequest(r, "/api/cities?query=saturadoprotecciones") },
+  { name: "la API: búsqueda con tiempo agotado", status: 504, send: (r) => viaRequest(r, `/api/cities?query=lentoprotecciones${Date.now()}`) },
+  {
+    name: "la API: ubicación sin ciudad cerca",
+    status: 404,
+    send: (r) => viaRequest(r, "/api/nearest-city", { method: "POST", headers: { "content-type": "application/json" }, data: '{"latitude":1,"longitude":1}' }),
+  },
+];
+
+for (const probe of [...API_PROBES, ...API_ERRORS]) {
+  test(`${probe.name}: lleva Cache-Control: no-store, una sola vez (005, FR-071)`, async ({ request, baseURL }) => {
+    const response = await probe.send(request, await resourcesOf(request), portOf(baseURL));
+
+    expect(response.status, "estado de la respuesta que se mide").toBe(probe.status);
+    const values = response.headers.filter((header) => header.name === "cache-control").map((header) => header.value);
+    expect(values, "cabecera cache-control").toEqual(["no-store"]);
+  });
+}
+
+test("las pruebas de no-store cubren las cuatro operaciones, sus errores y los rechazos de la guarda (005, FR-071)", () => {
+  const statuses = new Set([...API_PROBES, ...API_ERRORS].map((probe) => probe.status));
+  expect([...statuses].sort()).toEqual([200, 204, 400, 404, 405, 413, 415, 502, 503, 504]);
+  expect(API_PROBES.length, "las respuestas de la API de la lista de cabeceras").toBeGreaterThanOrEqual(14);
+});
 
 // ---------------------------------------------------------------------------------------------
 // El navegador con la política en vigor

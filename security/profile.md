@@ -28,7 +28,7 @@ es el único que habla con los proveedores externos (Open-Meteo y GeoNames). Det
 |---|---|---|---|
 | Navegador | React 19 (cliente) | Es el cliente | Habla solo con el frontend. Pide la geolocalización al navegador solo al pulsar "Usar mi ubicación" y la reduce a 2 decimales antes de enviarla. |
 | Frontend | Next.js 16 (servidor standalone, Node 24), imagen `node:24-alpine` | Sí (puerto 3000) | Página única, estáticos de `/_next/*` y Route Handlers `GET /api/cities`, `GET /api/current-weather`, `GET /api/daily-forecast`, `POST /api/nearest-city`. Llama al backend con un tope de 5 s (`src/lib/backend-client.ts`). |
-| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml` en el puerto 8080; `health` y `metrics` de Actuator en otro puerto (8081, acceso de operación), que tampoco se publica. Sin base de datos ni caché. |
+| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml` en el puerto 8080; `health` y `metrics` de Actuator en otro puerto (8081, acceso de operación), que tampoco se publica. Sin base de datos; guarda en memoria, por ciudad y durante 5 minutos, el clima y el pronóstico (ADR 0005). |
 | Open-Meteo Geocoding API | Tercero | — | Búsqueda de ciudades por nombre (`/v1/search`) y por id (`/v1/get`). |
 | Open-Meteo Forecast API | Tercero | — | Clima actual y pronóstico diario (`/v1/forecast`). |
 | GeoNames (API web) | Tercero | — | Localidad más cercana a una ubicación (`findNearbyPlaceNameJSON`). Requiere usuario. |
@@ -102,9 +102,9 @@ Fronteras que cruzan los datos:
 | Coordenadas de la ciudad elegida | Respuestas de búsqueda o de nearest-city | Query string de clima y pronóstico → Open-Meteo `/v1/forecast` | El backend las registra como contexto operativo (no identifican al usuario; Principio V). |
 | Dirección IP y cabeceras del cliente | Conexión del navegador | Borde y servidor Node | La aplicación no las registra. El borde o la plataforma (por definir) podrían hacerlo. |
 | `GEONAMES_USERNAME` | Variable de entorno en tiempo de ejecución (en local, `.env` de la raíz, ignorado por git) | Backend, en la URL de la llamada a GeoNames | Nunca en el repositorio, logs, métricas ni respuestas (constitución, Principio IV). |
-| Datos meteorológicos y nombres de ciudades | Open-Meteo / GeoNames | Backend (dominio) → frontend → interfaz | No se persisten. |
-| Logs operativos | Frontend y backend | Salida estándar (JSON; ECS en el backend) | `operation`, `outcome`, `durationMs`, estado, `offset` o coordenadas de la ciudad, `providerStatus` de GeoNames. |
-| Métricas | Actuator | `/actuator/metrics` del backend (acceso de operación, 8081) | `http.server.requests` y `http.client.requests` con plantillas de URI (sin valores). |
+| Datos meteorológicos y nombres de ciudades | Open-Meteo / GeoNames | Backend (dominio) → frontend → interfaz | No se persisten. El clima y el pronóstico de cada ciudad consultada se guardan en memoria del backend hasta 5 minutos (máximo 1 000 por tipo), sin relación con ninguna persona ni petición, y se pierden al reiniciar. |
+| Logs operativos | Frontend y backend | Salida estándar (JSON; ECS en el backend) | `operation`, `outcome`, `durationMs`, estado, `offset` o coordenadas de la ciudad, `providerStatus` de GeoNames y, en los éxitos de clima y pronóstico, `saved` (si se atendió con una respuesta guardada). |
+| Métricas | Actuator | `/actuator/metrics` del backend (acceso de operación, 8081) | `http.server.requests` y `http.client.requests` con plantillas de URI (sin valores); `chiflete.requests.busy` (`provider`, `reason`) y `chiflete.responses` (`data`: `current_weather` o `daily_forecast`; `source`: `saved` o `provider`), solo contadores con esas etiquetas fijas, sin coordenadas ni nombres de ciudad. |
 
 ## Proveedores externos
 

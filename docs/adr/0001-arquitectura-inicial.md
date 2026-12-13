@@ -43,8 +43,13 @@ Forecast API (`current`) para el clima. No requiere clave para uso no comercial.
      `WeatherProvider`).
    - `adapter.in.web`: controlador que implementa las interfaces generadas.
    - `adapter.out.openmeteo`: clientes de Open-Meteo.
-5. **Sin persistencia ni caché**. Cada petición del backend hace una sola llamada al proveedor:
-   el clima se pide con las coordenadas de la ciudad elegida.
+5. **Sin persistencia; caché de respuestas en memoria desde 005**. Nada se escribe en disco. La decisión
+   original ("sin caché": cada petición del backend hace una sola llamada al proveedor, con las
+   coordenadas de la ciudad elegida) cambia con la funcionalidad 005 ([ADR 0005](./0005-uso-acotado-de-proveedores.md),
+   FR-013 y FR-060 a FR-075): el clima actual y el pronóstico se guardan en memoria del backend, por
+   ciudad, 5 minutos como máximo y hasta 1 000 por tipo. Nunca se guardan el texto buscado, la ubicación del
+   usuario ni los fallos, y se pierden al reiniciar. Sin una respuesta guardada vigente, cada petición sigue
+   haciendo una sola llamada al proveedor.
 6. **Observabilidad con lo que trae Spring Boot**: logs ECS por petición y métricas de Actuator
    por endpoint. Ni el texto de búsqueda ni IPs aparecen en logs o métricas.
 7. **Entorno local con docker-compose**: solo se publica el puerto 3000 del frontend.

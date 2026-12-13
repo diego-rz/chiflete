@@ -518,6 +518,8 @@ describe("cabeceras de protección (005, US4, FR-031 a FR-036, FR-038, research 
 
     guard(request(method, url), () => false, out);
 
+    // `Cache-Control: no-store` de la API no es una de las cinco: se comprueba aparte (005, US8, FR-071).
+    out.stored.delete("cache-control");
     expect(out.stored).toEqual(expected);
   });
 
@@ -580,6 +582,71 @@ describe("cabeceras de protección (005, US4, FR-031 a FR-036, FR-038, research 
 
     expect(incoming.method).toBe("DELETE");
     expect(fixed).toHaveLength(expected.size - 1);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0]?.[0])).not.toContain("zqmsecret");
+    vi.restoreAllMocks();
+  });
+});
+
+describe("Cache-Control: no-store en la API (005, US8, FR-071)", () => {
+  function response(): GuardedResponse & { stored: Map<string, string>; calls: string[] } {
+    const stored = new Map<string, string>();
+    const calls: string[] = [];
+    return {
+      stored,
+      calls,
+      setHeader: (name, value) => {
+        calls.push(name.toLowerCase());
+        stored.set(name.toLowerCase(), String(value));
+      },
+    };
+  }
+
+  it.each([
+    ["la API", "GET", "/api/cities?query=cordoba"],
+    ["la API con contenido", "POST", "/api/nearest-city"],
+    ["la raíz de la API", "GET", "/api"],
+    ["una ruta de la API que no se publica", "GET", "/api/no-existe"],
+    ["un método que la API no admite", "TRACE", "/api/cities"],
+    ["una ruta de la API con barra final (redirección)", "GET", "/api/cities/"],
+    ["un camino de la API mal codificado", "GET", "/api/%ZZ"],
+    ["una consulta de la API mal codificada", "GET", "/api/cities?query=%ZZ"],
+    ["la API en forma absoluta", "GET", "http://localhost/api/current-weather?latitude=1&longitude=1"],
+    ["un destino que no es un camino, que responde la ruta 404 de la API", "OPTIONS", "*"],
+  ])("la respuesta de %s lleva no-store, una sola vez", (_name, method, url) => {
+    const out = response();
+
+    guard(request(method, url), () => false, out);
+
+    expect(out.stored.get("cache-control")).toBe("no-store");
+    expect(out.calls.filter((name) => name === "cache-control")).toHaveLength(1);
+  });
+
+  it.each([
+    ["la página", "GET", "/"],
+    ["un recurso estático", "GET", "/_next/static/chunks/app.js"],
+    ["una ruta que solo empieza como la API", "GET", "/apis"],
+  ])("la respuesta de %s no lleva no-store: se puede guardar", (_name, method, url) => {
+    const out = response();
+
+    guard(request(method, url), () => false, out);
+
+    expect(out.stored.has("cache-control")).toBe(false);
+  });
+
+  it("si fijarlo falla, lo registra sin datos de la petición y las cinco de protección siguen puestas", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stored = new Set<string>();
+    const out: GuardedResponse = {
+      setHeader: (name) => {
+        if (name.toLowerCase() === "cache-control") throw new Error("zqmsecret");
+        stored.add(name.toLowerCase());
+      },
+    };
+
+    expect(() => guard(request("GET", "/api/zqmsecret"), () => false, out)).not.toThrow();
+
+    expect(stored.size).toBe(securityHeaders().length);
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0]?.[0])).not.toContain("zqmsecret");
     vi.restoreAllMocks();

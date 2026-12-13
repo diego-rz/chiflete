@@ -38,6 +38,7 @@ import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.service.Gates;
 import ar.chiflete.weather.application.service.Gates.RecordingMetrics;
 import ar.chiflete.weather.application.service.GetDailyForecastService;
+import ar.chiflete.weather.application.service.RecentResponses;
 
 /**
  * El endpoint del pronóstico diario cumple contract/openapi.yaml (004, Principio II). Usa el caso
@@ -60,8 +61,9 @@ class DailyForecastContractTest {
 
         @Bean
         GetDailyForecast getDailyForecast() {
-            return new GetDailyForecastService(new OpenMeteoDailyForecastProvider(builder.build()),
-                    Gates.unlimited(Clock.systemUTC()), new RecordingMetrics());
+            return new GetDailyForecastService(new OpenMeteoDailyForecastProvider(builder.build()), Clock.systemUTC(),
+                    Gates.unlimited(Clock.systemUTC()), new RecordingMetrics(),
+                    new RecentResponses<>(Clock.systemUTC()));
         }
     }
 

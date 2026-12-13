@@ -196,6 +196,14 @@ cabecera que identifique el producto (FR-037).
     registra sin datos de la petición y no impide las demás;
   - `headers()` de `next.config.ts` (`source: "/:path*"`) las mantiene en la página y la API si el canal de
     Node, que se documenta como experimental, dejara de emitir. No alcanza las redirecciones.
+- **`Cache-Control: no-store` en la API (005, US8, FR-071)**: toda respuesta de `/api/*`, correcta o de error
+  (el `504` del proxy y los rechazos de la guarda incluidos), lleva `Cache-Control: no-store`, para que el
+  único plazo de lo reutilizado sea el de las respuestas guardadas del backend (5 minutos, ADR 0005). Se
+  define en `API_CACHE_CONTROL` (`src/lib/security-headers.ts`, aparte de las cinco: las páginas sí se
+  pueden guardar) y sale una sola vez por los mismos dos mecanismos: la guarda lo fija en las rutas de
+  `/api/` y `headers()` de `next.config.ts` (`source: "/api/:path*"`) lo mantiene si el canal no emitiera.
+  Prueba: `browser-protections.spec.ts` (una respuesta de cada clase, con el valor y sin duplicados) y
+  `request-guard.test.ts`.
 - **`next.config.ts`**: además, `poweredByHeader: false` (sin `X-Powered-By`) e `images.unoptimized: true`
   (no se publica la ruta de optimización de imágenes, que no se usa). Las cabeceras `x-nextjs-cache`,
   `x-nextjs-prerender` y `x-nextjs-stale-time` informan del estado de la caché de la plataforma, no

@@ -10,6 +10,10 @@
  *   Next.js genera por su cuenta (404 y 405 de texto plano, redirecciones). Con `setHeader`, que
  *   sustituye: si `headers()` de Next.js pone la misma, queda una sola.
  *
+ * - **Sin almacenamiento en la API** (005, US8, FR-071). Las respuestas de `/api/*`, también las de error y las
+ *   que Next.js genera por su cuenta, llevan `Cache-Control: no-store`, fijado con `setHeader` (una sola vez,
+ *   aunque `headers()` de Next.js ponga el mismo). Las páginas y los recursos estáticos no lo llevan.
+ *
  * - **Destino**. Solo se entiende un camino (`/...`) o una URL absoluta, de la que se toma el camino y la
  *   consulta. Cualquier otro destino (`*`, `host:80`, vacío...) se dirige a la ruta que responde 404.
  * - **Método**. En la página y en los recursos estáticos solo se admiten GET y HEAD; en `/api/*`, los siete
@@ -29,7 +33,7 @@
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { securityHeaders } from "./security-headers";
+import { API_CACHE_CONTROL, securityHeaders } from "./security-headers";
 
 /** Cabecera interna que marca una consulta mal codificada. Solo la fija esta guarda. */
 export const GUARD_HEADER = "x-chiflete-guard";
@@ -88,6 +92,7 @@ export function guard(
     const path = question < 0 ? url : url.slice(0, question);
     const query = question < 0 ? "" : url.slice(question + 1);
     const isApi = path === "/api" || path.startsWith("/api/");
+    if (isApi && response !== undefined) fix(response, API_CACHE_CONTROL);
 
     if (!(isApi ? API_METHODS : PAGE_METHODS).has(request.method ?? "")) {
       request.method = REJECTED_METHOD;
@@ -125,12 +130,15 @@ function protect(response: GuardedResponse): void {
     report(error);
     return;
   }
-  for (const { key, value } of headers) {
-    try {
-      response.setHeader(key, value);
-    } catch (error) {
-      report(error);
-    }
+  for (const header of headers) fix(response, header);
+}
+
+/** Fija una cabecera. Un fallo se registra sin datos de la petición y no impide nada más (Principio IV). */
+function fix(response: GuardedResponse, { key, value }: { key: string; value: string }): void {
+  try {
+    response.setHeader(key, value);
+  } catch (error) {
+    report(error);
   }
 }
 

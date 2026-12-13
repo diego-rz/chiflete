@@ -10,10 +10,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import ar.chiflete.weather.application.port.out.BusyReason;
 import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ResponseData;
+import ar.chiflete.weather.application.port.out.ResponseSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
-/** {@code chiflete.requests.busy} por proveedor y motivo, con las cuatro combinaciones en 0 al arrancar (005, FR-055). */
+/**
+ * {@code chiflete.requests.busy} por proveedor y motivo (005, FR-055) y {@code chiflete.responses} por dato y
+ * origen (005, FR-073), con todas las combinaciones en 0 al arrancar.
+ */
 class MicrometerUsageMetricsTest {
 
     private static final String METRIC = "chiflete.requests.busy";
@@ -56,5 +61,46 @@ class MicrometerUsageMetricsTest {
     void theCountersCarryNothingButTheProviderAndTheReason() {
         assertThat(registry.find(METRIC).counters()).allSatisfy(counter -> assertThat(counter.getId().getTags())
                 .extracting(tag -> tag.getKey()).containsExactlyInAnyOrder("provider", "reason"));
+    }
+
+    // ---- chiflete.responses (005, FR-073) ----
+
+    private static final String RESPONSES = "chiflete.responses";
+
+    private double responses(String data, String source) {
+        var counter = registry.find(RESPONSES).tag("data", data).tag("source", source).counter();
+        assertThat(counter).as("falta %s data=%s source=%s", RESPONSES, data, source).isNotNull();
+        return counter.count();
+    }
+
+    @Test
+    void allFourResponseCombinationsExistWithZeroFromTheStart() {
+        for (String data : List.of("current_weather", "daily_forecast")) {
+            for (String source : List.of("saved", "provider")) {
+                assertThat(responses(data, source)).isZero();
+            }
+        }
+        assertThat(registry.find(RESPONSES).counters()).hasSize(4);
+    }
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @CsvSource({
+            "CURRENT_WEATHER, SAVED, current_weather, saved",
+            "CURRENT_WEATHER, PROVIDER, current_weather, provider",
+            "DAILY_FORECAST, SAVED, daily_forecast, saved",
+            "DAILY_FORECAST, PROVIDER, daily_forecast, provider"})
+    void eachResponseIncrementsOnlyItsCombinationByOne(ResponseData data, ResponseSource source, String dataTag,
+            String sourceTag) {
+        metrics.response(data, source);
+        metrics.response(data, source);
+
+        assertThat(responses(dataTag, sourceTag)).isEqualTo(2);
+        assertThat(registry.find(RESPONSES).counters()).filteredOn(c -> c.count() > 0).hasSize(1);
+    }
+
+    @Test
+    void theResponseCountersCarryNothingButTheDataAndTheSource() {
+        assertThat(registry.find(RESPONSES).counters()).allSatisfy(counter -> assertThat(counter.getId().getTags())
+                .extracting(tag -> tag.getKey()).containsExactlyInAnyOrder("data", "source"));
     }
 }
