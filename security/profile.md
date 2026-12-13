@@ -4,8 +4,9 @@
 > mitigaciones (eso va en `security/private/`). Lo mantiene `security-threat-modeler` y lo aprueba
 > el responsable del proyecto.
 
-- **Última revisión**: 2026-12-07 (primera versión; actualizada el mismo día con la plataforma y
-  los planes de proveedores indicados por el responsable)
+- **Última revisión**: 2026-12-13 (primera versión del 2026-12-07; actualizada con la plataforma y
+  los planes de proveedores indicados por el responsable y, el 2026-12-13, con los topes de uso, el acceso de
+  operación, la guarda de peticiones y los límites de los contenedores de la funcionalidad 005)
 - **Nivel objetivo**: OWASP ASVS 5.0 nivel 2 (propuesto, pendiente de confirmar por el responsable)
   — aplicación pública y anónima expuesta a internet que consume proveedores con cupo y una
   credencial. Los capítulos de autenticación, sesiones y control de acceso por usuario no aplican:
@@ -20,15 +21,15 @@ usa la ubicación del usuario, solo si la pide) y muestra su clima actual y un p
 Solo el frontend (Next.js) está pensado para quedar expuesto a internet: sirve la página y unos
 Route Handlers `/api/*` que reenvían al backend. El backend (Spring Boot) vive en una red interna y
 es el único que habla con los proveedores externos (Open-Meteo y GeoNames). Detalle en
-`docs/adr/0001-arquitectura-inicial.md` a `0004-pronostico-diario.md`.
+`docs/adr/0001-arquitectura-inicial.md` a `0006-guarda-de-peticiones-del-frontend.md`.
 
 ## Componentes
 
 | Componente | Tecnología | Expuesto a internet | Notas |
 |---|---|---|---|
 | Navegador | React 19 (cliente) | Es el cliente | Habla solo con el frontend. Pide la geolocalización al navegador solo al pulsar "Usar mi ubicación" y la reduce a 2 decimales antes de enviarla. |
-| Frontend | Next.js 16 (servidor standalone, Node 24), imagen `node:24-alpine` | Sí (puerto 3000) | Página única, estáticos de `/_next/*` y Route Handlers `GET /api/cities`, `GET /api/current-weather`, `GET /api/daily-forecast`, `POST /api/nearest-city`. Llama al backend con un tope de 5 s (`src/lib/backend-client.ts`). |
-| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml` en el puerto 8080; `health` y `metrics` de Actuator en otro puerto (8081, acceso de operación), que tampoco se publica. Sin base de datos; guarda en memoria, por ciudad y durante 5 minutos, el clima y el pronóstico (ADR 0005). |
+| Frontend | Next.js 16 (servidor standalone, Node 24), imagen `node:24-alpine` | Sí (puerto 3000) | Página única, estáticos de `/_next/*` y Route Handlers `GET /api/cities`, `GET /api/current-weather`, `GET /api/daily-forecast`, `POST /api/nearest-city`. Llama al backend con un tope de 5 s (`src/lib/backend-client.ts`). Una guarda de peticiones (`instrumentation.ts`, ADR 0006) pone las cabeceras de protección del navegador en toda respuesta y responde 404 o 405 a lo no previsto. |
+| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml` en el puerto 8080; `health` y `metrics` de Actuator en otro puerto (8081, acceso de operación), que tampoco se publica. Sin base de datos; guarda en memoria, por ciudad y durante 5 minutos, el clima y el pronóstico, y cuenta en memoria su consumo de cada proveedor para no superar el tope propio (ADR 0005). |
 | Open-Meteo Geocoding API | Tercero | — | Búsqueda de ciudades por nombre (`/v1/search`) y por id (`/v1/get`). |
 | Open-Meteo Forecast API | Tercero | — | Clima actual y pronóstico diario (`/v1/forecast`). |
 | GeoNames (API web) | Tercero | — | Localidad más cercana a una ubicación (`findNearbyPlaceNameJSON`). Requiere usuario. |
@@ -100,19 +101,19 @@ Fronteras que cruzan los datos:
 | Texto buscado (3-100 caracteres) | Usuario (query string de `GET /api/cities`) | Frontend → backend → Open-Meteo `/v1/search` | No se persiste. Por diseño no se registra en logs ni métricas de la aplicación (se registra solo `offset`). |
 | Ubicación del usuario (2 decimales, ~1 km) | Geolocalización del navegador, solo tras pulsar el botón | Cuerpo de `POST /api/nearest-city` → backend (se vuelve a redondear) → GeoNames | No se persiste ni se registra en la aplicación (ADR 0002). |
 | Coordenadas de la ciudad elegida | Respuestas de búsqueda o de nearest-city | Query string de clima y pronóstico → Open-Meteo `/v1/forecast` | El backend las registra como contexto operativo (no identifican al usuario; Principio V). |
-| Dirección IP y cabeceras del cliente | Conexión del navegador | Borde y servidor Node | La aplicación no las registra. El borde o la plataforma (por definir) podrían hacerlo. |
+| Dirección IP y cabeceras del cliente | Conexión del navegador | Borde y servidor Node | La aplicación no las registra. El procesador HTTP y el analizador de cookies del conector del backend no escriben en INFO ni DEBUG la cabecera recibida (`ConnectorLogPrivacyTest`). El borde o la plataforma (por definir) podrían hacerlo. |
 | `GEONAMES_USERNAME` | Variable de entorno en tiempo de ejecución (en local, `.env` de la raíz, ignorado por git) | Backend, en la URL de la llamada a GeoNames | Nunca en el repositorio, logs, métricas ni respuestas (constitución, Principio IV). |
 | Datos meteorológicos y nombres de ciudades | Open-Meteo / GeoNames | Backend (dominio) → frontend → interfaz | No se persisten. El clima y el pronóstico de cada ciudad consultada se guardan en memoria del backend hasta 5 minutos (máximo 1 000 por tipo), sin relación con ninguna persona ni petición, y se pierden al reiniciar. |
-| Logs operativos | Frontend y backend | Salida estándar (JSON; ECS en el backend) | `operation`, `outcome`, `durationMs`, estado, `offset` o coordenadas de la ciudad, `providerStatus` de GeoNames y, en los éxitos de clima y pronóstico, `saved` (si se atendió con una respuesta guardada). |
+| Logs operativos | Frontend y backend | Salida estándar (JSON; ECS en el backend) | `operation`, `outcome`, `durationMs`, estado, `offset` o coordenadas de la ciudad, `providerStatus` de GeoNames, `provider` y `reason` si el servicio está saturado y, en los éxitos de clima y pronóstico, `saved` (si se atendió con una respuesta guardada). Los loggers del conector que reciben la cabecera de una petición mal formada no escriben en INFO ni DEBUG. |
 | Métricas | Actuator | `/actuator/metrics` del backend (acceso de operación, 8081) | `http.server.requests` y `http.client.requests` con plantillas de URI (sin valores); `chiflete.requests.busy` (`provider`, `reason`) y `chiflete.responses` (`data`: `current_weather` o `daily_forecast`; `source`: `saved` o `provider`), solo contadores con esas etiquetas fijas, sin coordenadas ni nombres de ciudad. |
 
 ## Proveedores externos
 
 | Proveedor | Para qué | Credencial | Límites o costo |
 |---|---|---|---|
-| Open-Meteo Geocoding API (`https://geocoding-api.open-meteo.com`) | Buscar ciudades (`/v1/search`) y completar la ciudad por id (`/v1/get`) | Ninguna | **Plan gratuito, uso no comercial** (decisión del responsable, 2026-12-07): sin clave ni acuerdo de servicio; los límites se aplican a la IP de salida del backend. Un uso comercial requeriría plan de pago y clave (ADR 0001). Licencia CC BY 4.0 con atribución. Límites numéricos: no documentados en el proyecto. |
+| Open-Meteo Geocoding API (`https://geocoding-api.open-meteo.com`) | Buscar ciudades (`/v1/search`) y completar la ciudad por id (`/v1/get`) | Ninguna | **Plan gratuito, uso no comercial** (decisión del responsable, 2026-12-07): sin clave ni acuerdo de servicio; los límites se aplican a la IP de salida del backend. Un uso comercial requeriría plan de pago y clave (ADR 0001). Licencia CC BY 4.0 con atribución. Cupo del plan gratuito (consultado el 2026-12-12): 600 llamadas por minuto, 5 000 por hora y 10 000 por día; el backend se limita al 80 % (ADR 0005). |
 | Open-Meteo Forecast API (`https://api.open-meteo.com`) | Clima actual y pronóstico diario (`/v1/forecast`) | Ninguna | Igual que la fila anterior. |
-| GeoNames (`https://secure.geonames.org`) | Localidad más cercana a la ubicación (`findNearbyPlaceNameJSON`) | `GEONAMES_USERNAME` (en la query string, por HTTPS) | **Cuenta gratuita** (decisión del responsable, 2026-12-07): 1 000 peticiones por hora y 10 000 por día para toda la aplicación, sin garantía de disponibilidad (ADR 0002). |
+| GeoNames (`https://secure.geonames.org`) | Localidad más cercana a la ubicación (`findNearbyPlaceNameJSON`) | `GEONAMES_USERNAME` (en la query string, por HTTPS) | **Cuenta gratuita** (decisión del responsable, 2026-12-07): 1 000 créditos por hora y 10 000 por día para toda la aplicación, a 3 créditos por identificación, sin garantía de disponibilidad (ADR 0002 y 0005). El backend se limita al 80 % de ese cupo. |
 
 Con ambos proveedores en planes gratuitos, no hay cupo adicional que contratar ante un pico: el
 cupo disponible es el de la tabla, compartido por todos los usuarios de la aplicación.
@@ -135,7 +136,11 @@ configuran con `OPEN_METEO_GEOCODING_URL`, `OPEN_METEO_FORECAST_URL` y `GEONAMES
   cada PR, en cada push a `master` y a diario) y Dependabot (Maven, npm, Docker y Actions). No hay
   pipeline de build, publicación de imágenes ni despliegue.
 - **IaC en el repositorio**: no hay. Contenedores: `backend/Dockerfile`, `frontend/Dockerfile`
-  (multi-etapa, usuario no root) y `compose.yaml` (solo publica el puerto 3000 del frontend).
+  (multi-etapa, usuario no root, imágenes base fijadas por su índice y distribución de Maven verificada por
+  su suma) y `compose.yaml` (solo publica el puerto 3000 del frontend; cada servicio con memoria, procesador y
+  procesos acotados, sin capacidades, sin poder ganar privilegios, con el sistema de archivos en solo lectura
+  y una comprobación de salud). Otro despliegue debe aplicar límites equivalentes, ajustados a su carga, con
+  los mismos privilegios mínimos y la misma comprobación de salud.
 - **Borde (TLS, WAF, límite de frecuencia)**: por definir; no está decidido si habrá CDN o WAF
   delante del Ingress del clúster. La geolocalización del navegador exige contexto seguro, así que
   el despliegue público necesita HTTPS.

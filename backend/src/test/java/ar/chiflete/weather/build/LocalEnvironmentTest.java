@@ -2,9 +2,15 @@ package ar.chiflete.weather.build;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.math.BigDecimal;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -12,10 +18,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
@@ -296,9 +305,157 @@ class LocalEnvironmentTest {
                 .doesNotContain("8080").doesNotContain("8081").doesNotContain("backend");
     }
 
+    /**
+     * Ejecuta de verdad la orden de salud del frontend, con {@code node}, contra un servidor local que
+     * responde el estado que se le indique, en un puerto libre (solo cambia el puerto del archivo).
+     * Es lo que distingue una orden que exige el 404 de una que lo invierte o que sale siempre bien.
+     */
+    @Test
+    @DisplayName("La orden de salud del frontend sale bien con un 404 y mal con cualquier otra respuesta o sin servidor (005, FR-052)")
+    void frontendHealthCommandSucceedsOnlyWithA404() throws Exception {
+        Assumptions.assumeTrue(nodeIsAvailable(), "node no está en el PATH: no se puede ejecutar la orden de salud");
+        Object healthcheck = asMap(services().get("frontend")).get("healthcheck");
+        assertThat(healthcheck).as("(005, FR-052) el frontend declara un healthcheck").isNotNull();
+        List<String> command = healthcheckProcess(asMap(healthcheck).get("test"));
+
+        try (LocalHttpServer server = new LocalHttpServer()) {
+            List<String> local = onPort(command, server.port());
+            server.status = 404;
+            ProcessResult withNotFound = run(local);
+            assertThat(withNotFound.exitCode()).as("(005, FR-052) con un 404 la salud sale bien: %s", withNotFound.output())
+                    .isZero();
+            assertThat(server.targets()).as("(005, FR-052) la orden llegó al servidor con el camino mal codificado")
+                    .isNotEmpty().allMatch(target -> Pattern.compile("^/api/[^\\s?#]*%(?![0-9A-Fa-f]{2})").matcher(target).find());
+
+            for (int status : new int[] {200, 204, 301, 400, 500, 503}) {
+                server.status = status;
+                ProcessResult other = run(local);
+                assertThat(other.exitCode()).as("(005, FR-052) con un %s la salud sale mal: %s", status, other.output())
+                        .isNotZero();
+            }
+
+            server.status = 404;
+            assertThat(run(local).exitCode()).as("(005, FR-052) vuelve a salir bien con otro 404").isZero();
+        }
+        // Sin servidor que responda: la orden también debe fallar, no dar la salud por buena.
+        ProcessResult withoutServer = run(onPort(command, LocalHttpServer.freePort()));
+        assertThat(withoutServer.exitCode()).as("(005, FR-052) sin servidor la salud sale mal: %s", withoutServer.output())
+                .isNotZero();
+    }
+
     // =====================================================================================
     // Apoyo
     // =====================================================================================
+
+    private record ProcessResult(int exitCode, String output) {
+    }
+
+    private static boolean nodeIsAvailable() {
+        try {
+            return run(List.of("node", "--version")).exitCode() == 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** La orden como la ejecuta compose: la forma {@code CMD} tal cual y {@code CMD-SHELL} o el texto con un shell. */
+    private static List<String> healthcheckProcess(Object test) {
+        if (test instanceof List<?> list && !list.isEmpty()) {
+            List<String> parts = list.stream().map(String::valueOf).toList();
+            if (parts.get(0).equals("CMD")) {
+                return parts.subList(1, parts.size());
+            }
+            if (parts.get(0).equals("CMD-SHELL")) {
+                return List.of("sh", "-c", String.join(" ", parts.subList(1, parts.size())));
+            }
+            return parts;
+        }
+        return List.of("sh", "-c", String.valueOf(test));
+    }
+
+    /** La misma orden con el puerto 3000 del frontend cambiado por el de la prueba. */
+    private static List<String> onPort(List<String> command, int port) {
+        Pattern frontend = Pattern.compile("(127\\.0\\.0\\.1|localhost|\\[::1\\]):3000");
+        List<String> replaced = command.stream().map(part -> frontend.matcher(part).replaceAll("$1:" + port)).toList();
+        assertThat(replaced).as("(005, FR-052) la orden consulta el puerto 3000 del frontend").isNotEqualTo(command);
+        return replaced;
+    }
+
+    private static ProcessResult run(List<String> command) throws IOException, InterruptedException {
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        try {
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return new ProcessResult(-1, "la orden no terminó en 30 s");
+            }
+            return new ProcessResult(process.exitValue(), new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    /**
+     * Servidor HTTP mínimo sobre un {@code ServerSocket} en un puerto libre del bucle local. No usa
+     * {@code HttpServer} porque este rechaza con un 400 el camino mal codificado que la prueba necesita recibir.
+     */
+    private static final class LocalHttpServer implements AutoCloseable {
+        volatile int status = 404;
+        private final ServerSocket socket;
+        private final List<String> targets = new CopyOnWriteArrayList<>();
+        private final Thread acceptor;
+
+        LocalHttpServer() throws IOException {
+            socket = new ServerSocket(0, 10, InetAddress.getLoopbackAddress());
+            acceptor = new Thread(this::serve, "salud-de-prueba");
+            acceptor.setDaemon(true);
+            acceptor.start();
+        }
+
+        static int freePort() throws IOException {
+            try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                return probe.getLocalPort();
+            }
+        }
+
+        int port() {
+            return socket.getLocalPort();
+        }
+
+        List<String> targets() {
+            return targets;
+        }
+
+        private void serve() {
+            while (!socket.isClosed()) {
+                try (Socket client = socket.accept()) {
+                    client.setSoTimeout(5000);
+                    BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.ISO_8859_1));
+                    String requestLine = in.readLine();
+                    for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+                        // Se descartan las cabeceras.
+                    }
+                    if (requestLine != null) {
+                        targets.add(requestLine.split(" ")[1]);
+                    }
+                    client.getOutputStream().write(("HTTP/1.1 " + status + " X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                            .getBytes(StandardCharsets.ISO_8859_1));
+                    client.getOutputStream().flush();
+                } catch (IOException closedOrCut) {
+                    // El cierre del servidor o un cliente que se fue.
+                }
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+            try {
+                acceptor.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
 
     /** Aplica una comprobación a cada servicio; devuelve "servicio: problema" por cada una que falla. */
     private static List<String> perService(BiFunction<String, Map<String, Object>, String> check) {

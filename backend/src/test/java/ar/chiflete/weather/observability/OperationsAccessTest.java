@@ -363,6 +363,30 @@ class OperationsAccessTest {
     }
 
     // =====================================================================================
+    // El no guardar es de la API, no de la operación (FR-071)
+    // =====================================================================================
+
+    static Stream<Arguments> operationsResponsesOutsideTheApi() {
+        return Stream.of(
+                Arguments.of("GET", "/actuator/health", 200),
+                Arguments.of("GET", "/actuator/metrics", 200),
+                Arguments.of("GET", "/actuator/metrics/jvm.memory.used", 200),
+                Arguments.of("GET", "/nope", 404),
+                Arguments.of("GET", "/actuator/metrics/Zqxwv.unknown", 404));
+    }
+
+    @ParameterizedTest(name = "{0} {1} ({2}) en el acceso de operación: sin Cache-Control: no-store (005, FR-071)")
+    @MethodSource("operationsResponsesOutsideTheApi")
+    @DisplayName("Solo las respuestas de la API llevan Cache-Control: no-store; las de operación no (005, FR-071)")
+    void operationsResponsesDoNotCarryNoStore(String method, String path, int status) {
+        Response response = send(operationsPort, method, path);
+
+        assertThat(response.status()).as("respuesta: %s", response.body()).isEqualTo(status);
+        assertThat(response.headerAll("cache-control")).as("(005, FR-071) Cache-Control de %s %s", method, path)
+                .noneMatch(value -> value.toLowerCase(java.util.Locale.ROOT).contains("no-store"));
+    }
+
+    // =====================================================================================
     // Apoyo
     // =====================================================================================
 

@@ -7,9 +7,9 @@ COPY backend/.mvn/ backend/.mvn/
 COPY backend/mvnw backend/pom.xml backend/
 WORKDIR /workspace/backend
 # Esta imagen no trae `unzip`, así que el wrapper descarga la distribución de Maven como .tar.gz, que tiene otra
-# suma que el .zip de maven-wrapper.properties. Se sustituye por la del .tar.gz (SHA-256 de apache-maven-3.10.0-bin.tar.gz);
+# suma que el .zip de maven-wrapper.properties. Se sustituye por la del .tar.gz (SHA-256 de apache-maven-3.10.3-bin.tar.gz);
 # si la imagen trajera `unzip`, la validación del wrapper fallaría y detendría la construcción.
-RUN sed -i "s/^distributionSha256Sum=.*/distributionSha256Sum=a46cc51bc74fa23fd267c7a0b9132b146dcf526da60d31aa5174e565632e9e0e/" \
+RUN sed -i "s/^distributionSha256Sum=.*/distributionSha256Sum=b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1/" \
     .mvn/wrapper/maven-wrapper.properties
 # Descarga las dependencias en una capa propia para reutilizarla entre builds.
 RUN ./mvnw -B -q dependency:go-offline

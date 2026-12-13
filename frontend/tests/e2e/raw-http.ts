@@ -9,7 +9,10 @@ import { connect, type Socket } from "node:net";
 
 export interface RawResponse {
   status: number;
+  /** Una entrada por nombre (en minúsculas); si se repite, los valores van unidos con ", " (RFC 9110). */
   headers: Record<string, string>;
+  /** Todas las cabeceras tal como llegaron, una entrada por línea y en orden: las repetidas no se funden. */
+  headerList: { name: string; value: string }[];
   body: string;
   /** Milisegundos desde que se abrió la conexión hasta que la respuesta estuvo completa. */
   elapsedMs: number;
@@ -198,10 +201,13 @@ export class RawConnection {
     if (end < 0) return null;
     const lines = data.subarray(0, end).toString("latin1").split("\r\n");
     const status = Number((lines[0] ?? "").split(" ")[1]);
-    const headers: Record<string, string> = {};
-    for (const line of lines.slice(1)) {
+    const headerList = lines.slice(1).map((line) => {
       const colon = line.indexOf(":");
-      headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+      return { name: line.slice(0, colon).trim().toLowerCase(), value: line.slice(colon + 1).trim() };
+    });
+    const headers: Record<string, string> = {};
+    for (const { name, value } of headerList) {
+      headers[name] = name in headers ? `${headers[name]}, ${value}` : value;
     }
     const rest = data.subarray(end + 4);
     let body: Buffer | null = null;
@@ -218,20 +224,33 @@ export class RawConnection {
         terminated = false;
       }
       // Sin tolerancia, un cuerpo por partes incompleto nunca vale: ni siquiera con la conexión cerrada.
-      if (body === null) return this.closed && !allowUnterminated ? this.truncated(status, headers, rest) : null;
+      if (body === null) return this.closed && !allowUnterminated ? this.truncated(status, headers, headerList, rest) : null;
     } else if (this.closed || status === 204 || status === 304) {
       body = rest;
     }
     if (body === null && this.closed) body = rest;
     if (body === null) return null;
-    return { status, headers, body: body.toString("utf8"), elapsedMs: performance.now() - this.opened, terminated };
-  }
-
-  /** Lo recibido de una respuesta que se cortó: se entrega tal cual para que la prueba falle con ello a la vista. */
-  private truncated(status: number, headers: Record<string, string>, rest: Buffer): RawResponse {
     return {
       status,
       headers,
+      headerList,
+      body: body.toString("utf8"),
+      elapsedMs: performance.now() - this.opened,
+      terminated,
+    };
+  }
+
+  /** Lo recibido de una respuesta que se cortó: se entrega tal cual para que la prueba falle con ello a la vista. */
+  private truncated(
+    status: number,
+    headers: Record<string, string>,
+    headerList: { name: string; value: string }[],
+    rest: Buffer,
+  ): RawResponse {
+    return {
+      status,
+      headers,
+      headerList,
       body: rest.toString("utf8"),
       elapsedMs: performance.now() - this.opened,
       terminated: false,

@@ -6,8 +6,9 @@ import org.springframework.stereotype.Component;
 /**
  * El acceso de operación y el de la API no pueden compartir puerto (005, FR-040, research R11): con el
  * mismo, Spring Boot sirve todo en un solo contexto y los filtros de los dos accesos se apilan, de modo que
- * toda ruta respondería 404. Se impide el arranque, como con un tope de uso no válido. Sin {@code server.port} la API usa el 8080. Un puerto 0 (aleatorio,
- * el de las pruebas) no se compara. El mensaje no repite el valor.
+ * toda ruta respondería 404. Se impide el arranque, como con un tope de uso no válido. Sin
+ * {@code server.port} la API usa el 8080. Un puerto 0 (aleatorio, el de las pruebas) no se compara. El
+ * mensaje no repite el valor.
  */
 @Component
 class OperationsPortCheck {

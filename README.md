@@ -62,8 +62,8 @@ La salud se consulta dentro de cada contenedor, sin publicar nada y sin herramie
   backend esté `healthy`.
 
 `docker compose ps` muestra el estado. **En cualquier otro despliegue (orquestador, otro `compose`, plataforma gestionada)
-hay que aplicar los mismos límites y privilegios y usar esta misma comprobación de salud**, en particular la del frontend:
-una que solo mirara el puerto daría por buena una guarda inactiva. Se verifica con el paso 7 de
+hay que aplicar límites equivalentes, ajustados a su carga, con los mismos privilegios mínimos y esta misma comprobación
+de salud**, en particular la del frontend: una que solo mirara el puerto daría por buena una guarda inactiva. Se verifica con el paso 7 de
 [`quickstart.md`](specs/005-security-hardening/quickstart.md#7-entorno-local-us7), que necesita Docker y que ningún flujo
 automático ejecuta; las pruebas de `LocalEnvironmentTest` comprueban que `compose.yaml` los declara.
 
@@ -100,8 +100,26 @@ ni termina conexiones. Deben cumplirse todas antes de exponer el servicio en int
    registrarlos.
 8. **Alertas** por saturación del servicio y por fallos de los proveedores (las métricas están en el acceso de
    operación del backend; ver su README).
-9. **Límites y privilegios de los contenedores y la misma comprobación de salud** que `compose.yaml` (ver "Límites y salud de
-   los contenedores"), si el despliegue no usa ese archivo.
+9. **Límites equivalentes a los de `compose.yaml`, ajustados a la carga de cada despliegue, con los mismos privilegios
+   mínimos y la misma comprobación de salud**, ligada a la guarda de peticiones (ver "Límites y salud de los
+   contenedores"), si el despliegue no usa ese archivo. Los valores numéricos del archivo son los del entorno local.
+
+## Depende de la plataforma del repositorio
+
+Lo que el repositorio no puede garantizar con archivos versionados y se configura en la plataforma que lo aloja
+(en GitHub: **Settings → Advanced Security**). Debe estar activado:
+
+- **Alertas de dependencias** (Dependabot alerts).
+- **Actualizaciones de seguridad** (Dependabot security updates): `.github/dependabot.yml` espera 7 días desde la
+  publicación de cada versión (`cooldown`), y las que corrigen un aviso de seguridad no esperan, porque las abre esta
+  opción aparte (FR-048).
+- **Canal privado de reporte** (Private vulnerability reporting): es el destino de [`SECURITY.md`](SECURITY.md)
+  (FR-049).
+
+Pendiente tras integrar en la rama principal (no se puede comprobar antes): que Dependabot proponga los índices
+nuevos de una etiqueta de imagen sin cambios. Las imágenes de los `Dockerfile` van como `etiqueta@sha256:<índice>`, y
+hay que ver que, cuando se republique el índice de una etiqueta fija, aparezca la propuesta de actualización de
+`backend/` y `frontend/` (FR-045).
 
 ## Reglas del proyecto
 

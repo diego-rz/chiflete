@@ -252,12 +252,12 @@ description: "Task list for feature 005-security-hardening"
 
 ## Phase 11: Cierre
 
-- [ ] T066 Ejecutar `specs/005-security-hardening/quickstart.md` completo con Docker, incluidos topes mínimos y el recorrido de 001 a 004 en ambos temas (SC-001 a SC-013). **Terminado**: cada resultado esperado, confirmado.
-- [ ] T067 Comprobar FR-078 con red: las dependencias de los plugins de `backend/pom.xml` (`./mvnw dependency:resolve-plugins`) y los componentes de la distribución de Maven que descarga el wrapper, contra una base pública de avisos, y `npm audit` en `frontend/`. **Terminado**: ningún aviso con versión corregida compatible. El detalle se comunica a quien dirige el flujo, no se versiona.
-- [ ] T068 [P] Revisar `CLAUDE.md`, `security/profile.md`, `README.md`, los README de componente y los ADR 0001, 0002, 0005 y 0006 frente al código final; añadir lo aprendido a "Verificado durante la implementación" (FR-057, FR-058, FR-059, FR-075, FR-077, FR-082).
-- [ ] T069 Buscar en el diff IP, texto buscado, ubicación y credenciales, y descripciones del comportamiento anterior como fallo (FR-053, SC-009).
-- [ ] T070 Anotar en `README.md` lo que depende de la plataforma del repositorio: alertas de dependencias, actualizaciones de seguridad y canal privado activados, y comprobar, tras integrar, que se proponen los índices nuevos de una etiqueta sin cambios (FR-045, FR-048, FR-049).
-- [ ] T071 `make test` y `python3 .claude/skills/sdd-workflow/scripts/sdd_trace.py --stage tests` en verde.
+- [X] T066 Ejecutar `specs/005-security-hardening/quickstart.md` completo con Docker, incluidos topes mínimos y el recorrido de 001 a 004 en ambos temas (SC-001 a SC-013). **Terminado**: cada resultado esperado, confirmado.
+- [X] T067 Comprobar FR-078 con red: las dependencias de los plugins de `backend/pom.xml` (`./mvnw dependency:resolve-plugins`) y los componentes de la distribución de Maven que descarga el wrapper, contra una base pública de avisos, y `npm audit` en `frontend/`. **Terminado**: ningún aviso con versión corregida compatible. El detalle se comunica a quien dirige el flujo, no se versiona.
+- [X] T068 [P] Revisar `CLAUDE.md`, `security/profile.md`, `README.md`, los README de componente y los ADR 0001, 0002, 0005 y 0006 frente al código final; añadir lo aprendido a "Verificado durante la implementación" (FR-057, FR-058, FR-059, FR-075, FR-077, FR-082).
+- [X] T069 Buscar en el diff IP, texto buscado, ubicación y credenciales, y descripciones del comportamiento anterior como fallo (FR-053, SC-009).
+- [X] T070 Anotar en `README.md` lo que depende de la plataforma del repositorio: alertas de dependencias, actualizaciones de seguridad y canal privado activados, y comprobar, tras integrar, que se proponen los índices nuevos de una etiqueta sin cambios (FR-045, FR-048, FR-049).
+- [X] T071 `make test` y `python3 .claude/skills/sdd-workflow/scripts/sdd_trace.py --stage tests` en verde.
 
 ---
 

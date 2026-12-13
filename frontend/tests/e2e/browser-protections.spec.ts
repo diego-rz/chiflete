@@ -89,8 +89,8 @@ async function viaSocket(port: number, method: string, target: string): Promise<
     connection.write(head(method, target, []));
     const response = await connection.response(10_000, { noBody: method === "HEAD" });
     expect(response, `${method} ${target}: llegó una respuesta`).not.toBeNull();
-    const { status, headers } = response as NonNullable<typeof response>;
-    return { status, headers: Object.entries(headers).map(([name, value]) => ({ name, value })) };
+    const { status, headerList } = response as NonNullable<typeof response>;
+    return { status, headers: headerList };
   } finally {
     await connection.close();
   }

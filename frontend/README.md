@@ -86,7 +86,7 @@ research R8). Su ruta decide, en este orden y sin llamar nunca al backend con un
 - **Cancelación de la lectura** (413 por lectura): `rejection` la pide (`onDelivered`) en el turno
   siguiente a que Next.js toma el cuerpo JSON, es decir, cuando ya lo escribió en la conexión y 50 ms
   antes del cierre; no en el mismo instante del cierre ni antes de escribir. Cancelar antes de que se
-  escriba la respuesta dejaba al cliente con la cabecera y sin el cuerpo. Medido contra el servidor
+  escriba la respuesta podría dejar al cliente con la cabecera y sin el cuerpo. Medido contra el servidor
   compilado, con clientes que ofrecen 300 MB: 1 600 intentos con 8 clientes simultáneos (413 y 415, con y
   sin tamaño declarado), todos con el estado y el JSON completos, incluido el terminador del cuerpo por
   partes; las E2E de `bounded-content.spec.ts` pasan 360 de 360 tres veces con `--repeat-each=15` y
@@ -206,8 +206,8 @@ cabecera que identifique el producto (FR-037).
   `request-guard.test.ts`.
 - **`next.config.ts`**: además, `poweredByHeader: false` (sin `X-Powered-By`) e `images.unoptimized: true`
   (no se publica la ruta de optimización de imágenes, que no se usa). Las cabeceras `x-nextjs-cache`,
-  `x-nextjs-prerender` y `x-nextjs-stale-time` informan del estado de la caché de la plataforma, no
-  identifican el producto, y quedan fuera de FR-037.
+  `x-nextjs-prerender`, `x-nextjs-postponed` y `x-nextjs-stale-time` informan del estado de la caché de la
+  plataforma, no identifican el producto, y quedan fuera de FR-037.
 - **Única relajación (FR-039)**: `script-src 'unsafe-inline'`. Next.js escribe en el HTML estático scripts
   propios cuyo contenido cambia en cada build; un nonce exigiría generar cada página por petición (se
   perdería la página estática) y los hashes no tienen soporte oficial. `style-src` no se relaja: el HTML
@@ -544,3 +544,12 @@ Resultado de los puntos verificados en la fase de construcción de 005 (2026-12-
 | Índice de Node | Consultado el 2026-12-13: `node:24-alpine` `sha256:0b019592...` (Node 24.24.0). La imagen trae `/usr/local/bin/{npm,npx,corepack,yarn,yarnpkg}`, `/usr/local/lib/node_modules/{npm,corepack}` y `/opt/yarn-v1.22.22`. |
 | Imagen final | Tras el `rm`, `/usr/local/lib/node_modules` y `/opt` quedan vacíos y `/usr/local/bin` solo tiene `node`, `nodejs` y `docker-entrypoint.sh`; el proceso corre como `node` (uid 1000). |
 | Paso 6 de `quickstart.md` | Los comandos de las dos imágenes y la guarda de peticiones en la imagen (seis casos) salen con 0. La guarda necesita unos segundos tras `docker compose up -d` antes de aceptar conexiones. |
+
+Resultado de los puntos verificados en el cierre de 005 (2026-12-13), con Docker y los pasos 2 a 7 de `quickstart.md`:
+
+| Punto | Resultado |
+|-------|-----------|
+| Recorrido de 001 a 004 en la imagen | Búsqueda, "Ver más resultados", clima, pronóstico y "Usar mi ubicación" en 320 × 640, en tema claro y oscuro, con los proveedores simulados y con los reales: ningún evento `securitypolicyviolation`, ningún aviso en la consola y sin scroll horizontal. Con la búsqueda saturada, la consola del navegador anota el `503` del recurso (el navegador lo hace con cualquier respuesta de error); no es un aviso de política. |
+| Saturación en la pantalla | Con `OPEN_METEO_LIMIT_PER_MINUTE=3`, tras elegir una ciudad (3 llamadas), una búsqueda nueva muestra "El servicio está saturado" y "Actualizar" devuelve los mismos datos, sin otra petición al proveedor. Escribir 10 letras con 100 ms entre pulsaciones hizo una sola petición. |
+| Cabeceras de la página | `HEAD /` lleva las cinco cabeceras, sin `X-Powered-By` ni `Server`; `x-nextjs-prerender` llega repetida, igual que las demás de estado de caché, y queda fuera de FR-037. |
+| Guarda en la imagen | Los seis casos del paso 6 salen `ok`; los dos contenedores quedan `healthy` y sin errores de escritura en los registros. |

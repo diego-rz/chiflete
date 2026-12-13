@@ -241,7 +241,7 @@ FR-013 y FR-060 a FR-075). No hay base de datos ni disco: al reiniciar se pierde
 - **Cabeceras**: toda respuesta de la API lleva `Cache-Control: no-store` (`RequestGuardFilter`, una sola
   vez, también en los rechazos que decide el propio filtro o que entrega la aplicación), para que el plazo
   de 5 minutos sea el único. No la llevan los rechazos del propio conector del contenedor (una ruta con la
-  codificación rota, caracteres no válidos en la ruta o la consulta, petición sin `Host` o con cabeceras
+  codificación rota, la barra codificada (`%2F`), caracteres no válidos en la ruta o la consulta, petición sin `Host` o con cabeceras
   desmesuradas, versión de protocolo no admitida, `CONNECT` y `OPTIONS *`): se resuelven antes de que
   exista la aplicación, así que ningún filtro los alcanza. Son respuestas de error mínimas, sin datos de la
   petición ni de ninguna ciudad, y no pasan por ninguna caché de la aplicación. La salud y las métricas,
@@ -386,8 +386,8 @@ curl http://localhost:8081/actuator/metrics/chiflete.requests.busy
   contrato, y cualquier otro método sobre salud o métricas, `405`. Con contenido declarado o enviado por
   partes, la petición sigue su curso **sin él** (`ContentlessRequest`: flujo vacío, sin tipo ni tamaño de
   contenido) y la respuesta, completa y con su tamaño, se entrega antes de volver al contenedor con
-  `Connection: close` (FR-081). Sin esto, Actuator leía el contenido que Spring MVC le ofrecía (el límite de
-  `nearest-city` respondía `413` a un GET de salud con JSON) y el contenedor esperaba el que no llegaba.
+  `Connection: close` (FR-081). Así, ni Actuator ni el límite de `nearest-city` leen un contenido que la
+  operación no acepta, ni el contenedor espera uno que no llega.
 - **Errores del cliente** (FR-030): una consulta mal formada a las métricas (`?tag=x` sin `nombre:valor`, o una
   codificación rota como `?tag=%ZZ`) es un `400 {"code":"INVALID_REQUEST"}` sin la ruta, la etiqueta ni el valor,
   y no se registra como error. Los `@ControllerAdvice` de la aplicación también valen en este contexto, así
@@ -542,10 +542,10 @@ Resultado de los puntos verificados en la fase de peticiones no previstas de 005
 
 | Punto | Resultado |
 |-------|-----------|
-| Propiedades de error en Boot 4.1.2 | `server.error.*` figura como retirada (`replacement: spring.web.error.*`): sin migrar no se aplicaba ninguna. Ahora son `spring.web.error.*`. |
+| Propiedades de error en Boot 4.1.2 | `server.error.*` figura como retirada (`replacement: spring.web.error.*`): las propiedades vigentes son `spring.web.error.*`. |
 | Clases de Boot 4 | `org.springframework.boot.webmvc.error.ErrorController`, `org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory` y `org.springframework.boot.web.servlet.FilterRegistrationBean`. `BasicErrorController` se retira solo al haber otro `ErrorController`. |
 | TRACE | Con el conector por omisión, Tomcat lo rechaza con 405 antes del filtro (también en una ruta que no existe, donde debe ser 404). Con `setAllowTrace(true)` llega al filtro, que lo responde. |
-| Métodos desconocidos (`PROPFIND`, `LOCK`…) | Tomcat los entrega al servlet: sin el filtro, Spring los resuelve como 500 en lugar de 405. |
+| Métodos desconocidos (`PROPFIND`, `LOCK`…) | Tomcat los entrega al servlet y Spring no los resuelve como 405 por sí solo: los responde el filtro. |
 | Filtro de formularios | `OrderedFormContentFilter` (orden -9900) lee el contenido de PUT, PATCH y DELETE; el filtro de entrada se registra en `HIGHEST_PRECEDENCE + 10` y responde antes. |
 | Parámetros mal codificados | Tomcat los ignora y registra el valor; por eso se decodifica la consulta en crudo, antes de que nadie pida un parámetro. |
 | Conversión de Spring | Admite `+1` y `1e1` como entero o decimal, y un valor vacío toma el valor por omisión: por eso la forma se comprueba en crudo. |
@@ -558,10 +558,10 @@ Resultado de los puntos verificados en la fase del acceso de operación de 005 (
 | Punto | Resultado |
 |-------|-----------|
 | Contexto de gestión | Con `management.server.port` distinto del de la API, Spring Boot crea un contexto hijo con su propio servidor. Los filtros y el conector de la aplicación no le llegan; los `@ControllerAdvice` y el `RequestBodyAdvice` de la aplicación sí le valen. |
-| Contenido declarado en un GET de salud o métricas | Con JSON de 300 MB declarados respondía `413 {"code":"INVALID_REQUEST"}` (comprobado): el `RequestBodyAdvice` de `RequestLimits` actuaba sobre una lectura de Actuator. Con formulario, la petición quedaba esperando (comprobado, 3 s sin respuesta). Causa **probable**, no comprobada línea a línea: las operaciones de Actuator pasan por `OperationHandler.handle(HttpServletRequest, @RequestBody(required=false) Map<String,String>)`; `EmptyBodyCheckingHttpInputMessage` lee el primer byte, lo que bloquea si el tamaño declarado no llega, y Tomcat descarta el contenido no leído antes de dar la respuesta por entregada. Con `ContentlessRequest` y la respuesta entregada entera, el GET responde `200` sin esperar. |
-| Respuesta sin tamaño | Con `flushBuffer` pero sin `ContentCachingResponseWrapper` la respuesta salía por partes y el cierre quedaba retenido: las pruebas que leen la respuesta completa esperaban el contenido. |
-| `/error` en el acceso de operación | Sin el filtro, daba un estado no válido; el filtro lo responde `404`. |
-| Consulta mal formada a las métricas | `?tag=x` (sin `nombre:valor`) lanza una `ResponseStatusException` 400 de Actuator y `?tag=%ZZ`, un `InvalidParameterException` de Tomcat al leer los parámetros. El manejador genérico de `ApiExceptionHandler` los capturaba como `500` con registro `ERROR`; ahora son `400` sin registro de error (`OperationsClientErrorsTest`). Una etiqueta bien formada sin medidas es `404`. |
+| Contenido declarado en un GET de salud o métricas | Ni el `RequestBodyAdvice` de `RequestLimits` ni la lectura del primer byte de las operaciones de Actuator (`OperationHandler.handle(HttpServletRequest, @RequestBody(required=false) Map<String,String>)`, con `EmptyBodyCheckingHttpInputMessage`; causa **probable**, no comprobada línea a línea) deben ver el contenido de esa petición, y Tomcat descarta el contenido no leído antes de dar la respuesta por entregada. Con `ContentlessRequest` y la respuesta entregada entera, el GET responde `200` sin esperar, con JSON de 300 MB declarados o con un formulario (comprobado). |
+| Respuesta con tamaño | La respuesta se entrega entera, con `Content-Length`, mediante `ContentCachingResponseWrapper` y `flushBuffer`: por partes, el cierre dependería del contenido que no llega y las pruebas que leen la respuesta completa lo esperarían. |
+| `/error` en el acceso de operación | El filtro lo responde `404`. |
+| Consulta mal formada a las métricas | `?tag=x` (sin `nombre:valor`) lanza una `ResponseStatusException` 400 de Actuator y `?tag=%ZZ`, un `InvalidParameterException` de Tomcat al leer los parámetros. `ApiExceptionHandler` los trata como errores del cliente: `400` sin registro de error (`OperationsClientErrorsTest`). Una etiqueta bien formada sin medidas es `404`. |
 | Clase de configuración de gestión | Con la lista `ManagementContextConfiguration.imports` basta una clase sin `@Configuration` con métodos `@Bean`. |
 
 Resultado de los puntos verificados en la fase de construcción de 005 (2026-12-13):
@@ -569,7 +569,17 @@ Resultado de los puntos verificados en la fase de construcción de 005 (2026-12-
 | Punto | Resultado |
 |-------|-----------|
 | Índices de las imágenes | Consultados el 2026-12-13 con `docker buildx imagetools inspect`: `eclipse-temurin:25-jdk` `sha256:a3004be8...` y `eclipse-temurin:25-jre` `sha256:daac5882...` (índices multiplataforma). La imagen final trae Java 25.0.5.1 y no trae `javac`, `mvn`, `npm` ni un compilador de C. |
-| Suma de Maven 3.10.0 | La SHA-256 del `.zip` es `1f6d9909...` y la del `.tar.gz`, `a46cc51b...`; ambas descargas coinciden con la SHA-512 que publica Maven Central. En `eclipse-temurin:25-jdk` no hay `unzip`, `curl` ni `wget`: el wrapper descarga el `.tar.gz` con Java y compara con la suma del `.zip`, así que la construcción fallaba. Se resuelve en el `Dockerfile` (ver arriba). |
+| Suma de Maven 3.10.3 | La SHA-256 del `.zip` es `2de8fb0e...` y la del `.tar.gz`, `b1700e1b...`; ambas descargas coinciden con la SHA-512 que publica Maven Central. En `eclipse-temurin:25-jdk` no hay `unzip`, `curl` ni `wget`: el wrapper descarga el `.tar.gz` con Java y compara con la suma del `.zip`, así que la imagen resuelve la distribución en el `Dockerfile` (ver arriba). |
 | Validación detiene la construcción | En una copia temporal de `backend/`, con un dígito cambiado, `./mvnw -v` termina con `Failed to validate Maven distribution SHA-256` y salida 1; con la suma correcta, con 0. |
-| `maven-site-plugin` | Sin `<version>`, Maven advierte que falta; se fija en 3.22.0, la que resuelve hoy el ciclo de vida de Maven 3.10.0. |
+| `maven-site-plugin` | Sin `<version>`, Maven advierte que falta; se fija en 3.22.0, la que resuelve hoy el ciclo de vida de Maven 3.10.3 (comprobado con `dependency:resolve-plugins`). |
 | Código generado | Con las versiones fijadas, `./mvnw clean verify` y `dependency:go-offline` terminan en verde y `target/generated-sources` es idéntico al anterior salvo la fecha de `@Generated`. |
+
+Resultado de los puntos verificados en el cierre de 005 (2026-12-13), con Docker y los pasos 2 a 7 de `quickstart.md`:
+
+| Punto | Resultado |
+|-------|-----------|
+| Registro del conector ante cabeceras mal formadas | Por privacidad, la cabecera recibida no se registra. El procesador HTTP de Tomcat (`org.apache.coyote.http11.Http11Processor`) escribe en INFO la línea de cabecera que no pudo analizar, con su traza, la primera vez que lo hace cada instancia del procesador, y en DEBUG las siguientes; el analizador de cookies (`org.apache.tomcat.util.http.parser.Cookie`) escribe en INFO, y luego en DEBUG, la cabecera `Cookie` recibida con una cookie no válida. Ambos loggers están en `ERROR` en `application.yaml`: sin INFO ni DEBUG y con los errores propios del conector (un 500, un fallo al terminar la respuesta, una cabecera de respuesta no válida). `ConnectorLogPrivacyTest` envía 30 peticiones mal formadas, con un marcador cada una, a los dos accesos, y comprueba que ninguna línea lo contiene; además exige que esos dos loggers no tengan INFO ni DEBUG, porque la primera línea INFO es única por instancia y la salida sola no lo detectaría. Repetido con `org.apache` en DEBUG, tampoco aparece ningún marcador. |
+| Topes con proveedores simulados en la imagen | Con `OPEN_METEO_LIMIT_PER_MINUTE=10` y `GEONAMES_LIMIT_PER_HOUR=6`: 20 ubicaciones distintas, 2 identificaciones (6 créditos) y 18 respuestas `503`; 60 ciudades distintas, 8 llamadas más y 52 `503`. Ningún rechazo por saturación tardó más de 60 ms. 100 consultas de clima y 100 de pronóstico de una ciudad llamaron una vez al proveedor por tipo. |
+| Contenido declarado enorme en la imagen | 745 peticiones de 300 MB declarados a `nearest-city` desde 4 clientes en 10 s: todas `413`, y la memoria del backend y del frontend no cambió (158 MiB y de 71 a 80 MiB). |
+| Proveedores reales con topes bajos | El recorrido de 001 a 004 en los dos temas hizo 8 llamadas a Open-Meteo (4 búsquedas, 2 `/v1/get`, 1 clima y 1 pronóstico) y 2 identificaciones a GeoNames (6 créditos), según `http.client.requests`; el resto se atendió con respuestas guardadas. Con los topes en 20, 30 y 30 para Open-Meteo y 12 y 12 créditos para GeoNames no había forma de pasarse. La etiqueta `uri` de GeoNames conserva la plantilla (`username={username}`), no el valor. |
+| No verificable en un tiempo razonable | El cambio de día en la ciudad, las 2 h de desactualizado y las 10 000 ciudades con 1 000 guardadas se comprueban con `SavedResponsesAcceptanceTest`, `ObservedForecastTest` y `RecentResponsesTest`, con reloj simulado. |

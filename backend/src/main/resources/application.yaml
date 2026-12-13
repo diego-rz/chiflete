@@ -39,6 +39,11 @@ logging:
   level:
     # El aviso de ruta no encontrada del servlet repite la ruta pedida (005, FR-030, FR-053).
     org.springframework.web.servlet.PageNotFound: "OFF"
+    # Por privacidad, lo que envía el cliente no se registra (005, FR-053, Principio V). El procesador HTTP del
+    # conector escribe en INFO y DEBUG la línea de cabecera recibida que no pudo analizar, y el analizador de
+    # cookies, la cabecera Cookie recibida. Con ERROR ambos quedan sin INFO ni DEBUG y conservan sus errores.
+    org.apache.coyote.http11.Http11Processor: "ERROR"
+    org.apache.tomcat.util.http.parser.Cookie: "ERROR"
 
 management:
   server:

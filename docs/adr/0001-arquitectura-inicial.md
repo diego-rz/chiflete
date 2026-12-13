@@ -51,8 +51,12 @@ Forecast API (`current`) para el clima. No requiere clave para uso no comercial.
    usuario ni los fallos, y se pierden al reiniciar. Sin una respuesta guardada vigente, cada petición sigue
    haciendo una sola llamada al proveedor.
 6. **Observabilidad con lo que trae Spring Boot**: logs ECS por petición y métricas de Actuator
-   por endpoint. Ni el texto de búsqueda ni IPs aparecen en logs o métricas.
-7. **Entorno local con docker-compose**: solo se publica el puerto 3000 del frontend.
+   por endpoint. Ni el texto de búsqueda ni IPs aparecen en logs o métricas. Desde 005, la salud y las
+   métricas se sirven en un puerto propio (8081), que no se publica ([ADR 0005](./0005-uso-acotado-de-proveedores.md)).
+7. **Entorno local con docker-compose**: solo se publica el puerto 3000 del frontend. Desde 005, cada
+   servicio tiene límites de recursos, sin capacidades, sin poder ganar privilegios y con el sistema de
+   archivos en solo lectura, y una comprobación de salud que en el frontend exige que la guarda de peticiones
+   actúe ([ADR 0006](./0006-guarda-de-peticiones-del-frontend.md)).
 
 ## Diagramas C4
 
@@ -146,7 +150,7 @@ C4Component
   fluida de SLF4J. Las métricas son las de Actuator (`http.server.requests` por endpoint y
   estado; `http.client.requests` con la plantilla de URI como etiqueta `uri`).
 - **Healthcheck**: la imagen `eclipse-temurin:25-jre` no trae `curl` ni `wget`; se usa `bash`
-  con `/dev/tcp`.
+  con `/dev/tcp`, contra el 8081 (el acceso de operación) desde 005.
 - **Pruebas sin red**: el validador de contrato es `openapi-request-validator-mockmvc` (nuevo
   nombre de `swagger-request-validator-mockmvc`); las pruebas de observabilidad simulan el
   proveedor con el `HttpServer` del JDK; las E2E usan un backend simulado cuyas respuestas `tsc`

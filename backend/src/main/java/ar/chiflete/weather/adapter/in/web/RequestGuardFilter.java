@@ -50,10 +50,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * único plazo de lo que se reutiliza es el de las respuestas guardadas del backend (FR-061). Se fija antes
  * de decidir nada y {@link ContentRejection} solo vacía el cuerpo (no las cabeceras), así que no se pierde.
  * Quedan fuera los rechazos del propio conector, que se producen antes de cualquier filtro (ruta o consulta
- * con caracteres no válidos o codificación rota, petición sin {@code Host} o con cabeceras desmesuradas,
- * versión de protocolo no admitida, {@code CONNECT} y {@code OPTIONS *}): entregan una página de error
- * mínima del contenedor, sin datos de la petición. Salud y métricas, que son del acceso de operación, no
- * son la API y no lo llevan.
+ * con caracteres no válidos o codificación rota, barra codificada ({@code %2F}), petición sin {@code Host} o
+ * con cabeceras desmesuradas, versión de protocolo no admitida, {@code CONNECT} y {@code OPTIONS *}):
+ * entregan una página de error mínima del contenedor, sin datos de la petición. Salud y métricas, que son
+ * del acceso de operación, no son la API y no lo llevan.
  *
  * <p>La respuesta lleva el cuerpo del contrato y se entrega antes de volver al contenedor (ver
  * {@link ContentRejection}); {@code Connection: close} solo si la petición trae un contenido que no se

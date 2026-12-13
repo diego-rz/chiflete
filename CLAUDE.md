@@ -180,7 +180,15 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   y `allowTrace` se registran allí con `config/ManagementWebConfig` (clase sin `@Configuration`, listada en
   `META-INF/spring/...ManagementContextConfiguration.imports`). Compose no publica el 8081 y el healthcheck del
   backend lo consulta ahí. Las pruebas ponen `management.server.port=0` en
-  `src/test/resources/config/application.properties` para que los contextos no choquen.
+  `src/test/resources/config/application.properties` para que los contextos no choquen. Por privacidad, los loggers
+  `org.apache.coyote.http11.Http11Processor` y `org.apache.tomcat.util.http.parser.Cookie` están en `ERROR` en
+  `application.yaml`: sin INFO ni DEBUG, que escriben la cabecera recibida, y con sus errores propios
+  (`ConnectorLogPrivacyTest`).
+- **Contenedores (005, US7, `compose.yaml`)**: cada servicio con memoria, procesador y procesos acotados, sin
+  capacidades, con `no-new-privileges`, sistema de archivos en solo lectura salvo `/tmp` y una comprobación de
+  salud. La del frontend pide `/api/%ZZ` y exige 404, que solo da la guarda de peticiones, así que `healthy`
+  significa que la guarda actúa. Otro despliegue aplica límites equivalentes, ajustados a su carga, con los
+  mismos privilegios mínimos y la misma comprobación (`README.md`, "Antes de publicar").
 - **Datos ausentes**: el backend los omite (Jackson `non_null`, nunca `null`); el frontend los
   muestra como "-". Observaciones de más de 2 h se marcan como desactualizadas.
 - **Condición (003, `docs/adr/0003-presentacion-de-la-condicion.md`)**: el dominio clasifica el
@@ -204,7 +212,7 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `RequestBodyAdvice` para la lectura acotada) y `ContentRejection`, que entrega el 413/415 antes de
   volver al contenedor para no esperar un contenido que no llega. En el frontend, la ruta `nearest-city`
   y `src/lib/api-responses.ts` (`rejection`); el 413 y el 415 cierran la conexión tras un margen de
-  50 ms (ver el README del frontend: sin margen, el cliente perdía el cuerpo). El contenido enviado a
+  50 ms (ver el README del frontend: el margen deja que el cliente reciba el cuerpo completo). El contenido enviado a
   rutas que no lo aceptan, y toda ruta, método o consulta no previstos (FR-023 a FR-028, FR-079 a FR-081),
   tienen su propia sección en los README: en el backend `RequestGuardFilter`, `QueryParameters` y
   `ApiErrorController`; en el frontend la guarda `src/lib/request-guard.ts` (instrumentation, canal
@@ -223,6 +231,8 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   no `next start`) y un backend simulado (`tests/e2e/mock-backend.mts`, puerto 4010). Sus
   respuestas usan `satisfies` con los tipos del contrato, así que `tsc` falla si se desvían. La
   geolocalización se simula con `context.setGeolocation` o sustituyendo `navigator.geolocation`.
+- 005: los specs E2E nuevos importan `test` y `expect` de `tests/e2e/policy.ts`, no de `@playwright/test`,
+  para que se aplique el detector de avisos de la política del navegador.
 - 005: la búsqueda espera 300 ms tras el último cambio del texto, así que las pruebas que escriben
   3 o más caracteres y esperan una búsqueda dejan pasar unos 350 ms (`SEARCH_WAIT_MS`).
 - 004: `tests/unit/app/page.test.tsx` prueba la página completa con `fetch` simulado por URL;

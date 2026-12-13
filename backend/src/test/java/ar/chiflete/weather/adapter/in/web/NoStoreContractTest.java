@@ -232,8 +232,8 @@ class NoStoreContractTest {
 
         assertThat(response.status()).as("(005, FR-071) estado de la respuesta que se mide: %s", response.body())
                 .isEqualTo(probe.status());
-        assertThat(response.header("cache-control")).as("(005, FR-071) Cache-Control de %s", probe.name())
-                .isEqualTo("no-store");
+        assertThat(response.headerAll("cache-control")).as("(005, FR-071) Cache-Control de %s, una sola vez", probe.name())
+                .containsExactly("no-store");
     }
 
     @Test
@@ -246,9 +246,10 @@ class NoStoreContractTest {
 
             assertThat(first.status()).isEqualTo(200);
             assertThat(second.status()).isEqualTo(200);
-            assertThat(first.header("cache-control")).as("(005, FR-071) la primera, del proveedor").isEqualTo("no-store");
-            assertThat(second.header("cache-control")).as("(005, FR-071) la segunda, de lo guardado")
-                    .isEqualTo("no-store");
+            assertThat(first.headerAll("cache-control")).as("(005, FR-071) la primera, del proveedor, una sola vez")
+                    .containsExactly("no-store");
+            assertThat(second.headerAll("cache-control")).as("(005, FR-071) la segunda, de lo guardado, una sola vez")
+                    .containsExactly("no-store");
         }
     }
 

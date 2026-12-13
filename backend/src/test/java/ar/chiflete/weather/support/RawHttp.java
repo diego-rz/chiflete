@@ -27,11 +27,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class RawHttp implements AutoCloseable {
 
-    /** Respuesta leída: estado, cabeceras (nombres en minúsculas), cuerpo y cuánto tardó desde la apertura. */
-    public record Response(int status, Map<String, String> headers, String body, Duration elapsed) {
+    /**
+     * Respuesta leída: estado, cabeceras (nombres en minúsculas), cuerpo y cuánto tardó desde la apertura.
+     *
+     * @param headers una entrada por nombre; si la cabecera se repite, sus valores van unidos con {@code ", "}
+     *        (RFC 9110), de modo que ninguno se pierde
+     * @param headerValues cada valor tal como llegó, uno por línea y en orden: las repetidas no se funden
+     */
+    public record Response(int status, Map<String, String> headers, Map<String, List<String>> headerValues,
+            String body, Duration elapsed) {
 
         public String header(String name) {
             return headers.get(name.toLowerCase(Locale.ROOT));
+        }
+
+        /** Los valores de una cabecera, uno por cada vez que apareció; vacío si no llegó. */
+        public List<String> headerAll(String name) {
+            return headerValues.getOrDefault(name.toLowerCase(Locale.ROOT), List.of());
         }
     }
 
@@ -202,9 +214,13 @@ public final class RawHttp implements AutoCloseable {
         }
         int status = Integer.parseInt(statusLine.split(" ")[1]);
         Map<String, String> headers = new LinkedHashMap<>();
+        Map<String, List<String>> headerValues = new LinkedHashMap<>();
         for (String line = readLine(in); line != null && !line.isEmpty(); line = readLine(in)) {
             int colon = line.indexOf(':');
-            headers.put(line.substring(0, colon).trim().toLowerCase(Locale.ROOT), line.substring(colon + 1).trim());
+            String name = line.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = line.substring(colon + 1).trim();
+            headers.merge(name, value, (previous, next) -> previous + ", " + next);
+            headerValues.computeIfAbsent(name, key -> new ArrayList<>()).add(value);
         }
         byte[] body;
         String length = headers.get("content-length");
@@ -220,7 +236,7 @@ public final class RawHttp implements AutoCloseable {
         } else {
             body = in.readAllBytes();
         }
-        return new Response(status, headers, new String(body, StandardCharsets.UTF_8),
+        return new Response(status, headers, headerValues, new String(body, StandardCharsets.UTF_8),
                 Duration.ofNanos(System.nanoTime() - opened));
     }
 
