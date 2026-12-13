@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,8 @@ import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
+import ar.chiflete.weather.application.service.Gates;
+import ar.chiflete.weather.application.service.Gates.RecordingMetrics;
 import ar.chiflete.weather.application.service.GetDailyForecastService;
 
 /**
@@ -57,7 +60,8 @@ class DailyForecastContractTest {
 
         @Bean
         GetDailyForecast getDailyForecast() {
-            return new GetDailyForecastService(new OpenMeteoDailyForecastProvider(builder.build()));
+            return new GetDailyForecastService(new OpenMeteoDailyForecastProvider(builder.build()),
+                    Gates.unlimited(Clock.systemUTC()), new RecordingMetrics());
         }
     }
 

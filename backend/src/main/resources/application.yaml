@@ -38,6 +38,17 @@ management:
         include: health,metrics
 
 chiflete:
+  # Topes de uso de los proveedores (005, ADR 0005): el 80 % del cupo de cada uno. GeoNames se mide en
+  # créditos y cada identificación cuesta 3 (800 créditos son 266 identificaciones por hora). Un valor
+  # que no sea un entero positivo, también vacío, impide arrancar.
+  limits:
+    open-meteo:
+      per-minute: ${OPEN_METEO_LIMIT_PER_MINUTE:480}
+      per-hour: ${OPEN_METEO_LIMIT_PER_HOUR:4000}
+      per-day: ${OPEN_METEO_LIMIT_PER_DAY:8000}
+    geonames:
+      per-hour: ${GEONAMES_LIMIT_PER_HOUR:800}
+      per-day: ${GEONAMES_LIMIT_PER_DAY:8000}
   open-meteo:
     geocoding-url: ${OPEN_METEO_GEOCODING_URL:https://geocoding-api.open-meteo.com}
     forecast-url: ${OPEN_METEO_FORECAST_URL:https://api.open-meteo.com}

@@ -14,9 +14,14 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import ar.chiflete.weather.application.port.out.BusyReason;
+import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ProviderBusyException;
+import ar.chiflete.weather.application.port.out.ProviderQuotaExhaustedException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.application.port.out.WeatherProvider;
+import ar.chiflete.weather.application.service.Gates.RecordingMetrics;
 import ar.chiflete.weather.domain.CurrentWeather;
 import ar.chiflete.weather.domain.WeatherObservation;
 
@@ -24,9 +29,11 @@ class GetCurrentWeatherServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-01T12:00:00Z");
 
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final RecordingMetrics metrics = new RecordingMetrics();
     private final FakeProvider provider = new FakeProvider();
     private final GetCurrentWeatherService service =
-            new GetCurrentWeatherService(provider, Clock.fixed(NOW, ZoneOffset.UTC));
+            new GetCurrentWeatherService(provider, clock, Gates.limited(clock, 2, 1_000_000), metrics);
     private final LogCapture logs = new LogCapture(GetCurrentWeatherService.class);
 
     @AfterEach
@@ -79,6 +86,53 @@ class GetCurrentWeatherServiceTest {
                 .containsEntry("operation", "CURRENT_WEATHER").containsEntry("outcome", "PROVIDER_ERROR")
                 .containsEntry("latitude", -31.4135).containsKey("durationMs");
         assertThat(LogCapture.keyValues(logs.events().get(1))).containsEntry("outcome", "TIMEOUT");
+    }
+
+    // ---- Topes y pausa (005, FR-001, FR-005, FR-009, FR-054, FR-055) ----
+
+    @Test
+    void withTheLimitReachedItDoesNotCallTheProviderAndLogsTheBusyOutcomeWithCoordinates() {
+        service.current(-31.4135, -64.18105);
+        service.current(-31.4135, -64.18105);
+        logs.events().clear();
+
+        assertThatThrownBy(() -> service.current(-31.4135, -64.18105)).isInstanceOfSatisfying(
+                ProviderBusyException.class, busy -> {
+                    assertThat(busy.provider()).isEqualTo(Provider.OPEN_METEO);
+                    assertThat(busy.reason()).isEqualTo(BusyReason.LIMIT_REACHED);
+                });
+
+        assertThat(provider.requests).hasSize(2);
+        assertThat(logs.events()).hasSize(1);
+        assertThat(LogCapture.keyValues(logs.events().getFirst()))
+                .containsEntry("operation", "CURRENT_WEATHER")
+                .containsEntry("outcome", "SERVICE_BUSY")
+                .containsEntry("provider", "OPEN_METEO")
+                .containsEntry("reason", "LIMIT_REACHED")
+                .containsEntry("latitude", -31.4135)
+                .containsKey("durationMs");
+        assertThat(metrics.busy).containsExactly(new RecordingMetrics.Busy(Provider.OPEN_METEO, BusyReason.LIMIT_REACHED));
+    }
+
+    @Test
+    void aQuotaNoticeAnswersBusyAndPausesTheProvider() {
+        provider.failure = new ProviderQuotaExhaustedException(true);
+
+        assertThatThrownBy(() -> service.current(-31.4135, -64.18105)).isInstanceOf(ProviderBusyException.class);
+        assertThatThrownBy(() -> service.current(-31.4135, -64.18105)).isInstanceOf(ProviderBusyException.class);
+
+        assertThat(provider.requests).hasSize(1);
+        assertThat(metrics.busy).hasSize(2).allMatch(busy -> busy.reason() == BusyReason.QUOTA_EXHAUSTED);
+    }
+
+    @Test
+    void anInvalidRequestIsRejectedBeforeTheLimitsAndConsumesNothing() {
+        service.current(-31.4135, -64.18105);
+        service.current(-31.4135, -64.18105);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> service.current(91, 0));
+
+        assertThat(metrics.busy).isEmpty();
     }
 
     static final class FakeProvider implements WeatherProvider {

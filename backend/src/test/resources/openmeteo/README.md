@@ -52,8 +52,8 @@ Por eso `daily-partial.json` usa `null` dentro de los arrays; la ausencia comple
 Añadidas el 2026-12-13 para la funcionalidad 005 (research R2). **Derivadas**: no se obtuvieron
 llamando al proveedor ni provocando el límite. Tienen el mismo formato que `error-400.json` y en
 `reason` llevan solo el comienzo del texto que cita research R2, sin la frase que, según el proveedor,
-lo continúa. El comienzo de `error-429-hourly.json` sigue el mismo patrón que los otros dos (R2 lo
-abrevia como "Hourly…"). La cabecera `X-RateLimit-Window` también sale de R2. Las cabeceras no forman
+lo continúa. El comienzo de `error-429-hourly.json` sigue el mismo patrón que los de `minutely` y `daily`; es una
+inferencia (R2 lo abrevia como "Hourly…"). La cabecera `X-RateLimit-Window` también sale de R2. Las cabeceras no forman
 parte del cuerpo: cada prueba las añade a la respuesta simulada, junto con el estado HTTP 429.
 
 | Archivo | Cabecera `X-RateLimit-Window` | Qué representa |

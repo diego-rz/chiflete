@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
@@ -19,6 +21,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import ar.chiflete.weather.application.port.out.BusyReason;
+import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ProviderBusyException;
+import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
+import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 
 /**
  * Traducción de errores a respuestas sin detalles internos (FR-023, Principio IV). Usa un
@@ -76,8 +84,54 @@ class ApiExceptionHandlerTest {
         assertThat(output.getAll()).doesNotContain("31.41666");
     }
 
+    @ParameterizedTest(name = "{0} / {1}")
+    @CsvSource({
+            "OPEN_METEO, LIMIT_REACHED", "OPEN_METEO, QUOTA_EXHAUSTED",
+            "GEONAMES, LIMIT_REACHED", "GEONAMES, QUOTA_EXHAUSTED"})
+    void aSaturatedProviderReturns503ServiceBusyWithoutDetailsOrLogErrors(String provider, String reason,
+            CapturedOutput output) throws Exception {
+        mvc.perform(get("/test/busy").param("provider", provider).param("reason", reason))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().json("{\"code\":\"SERVICE_BUSY\"}", true));
+
+        assertThat(output.getAll()).doesNotContain("Unexpected error");
+    }
+
+    @Test
+    void theBusyResponseDoesNotRevealWhichProviderOrWhy() throws Exception {
+        String body = mvc.perform(get("/test/busy").param("provider", "GEONAMES").param("reason", "QUOTA_EXHAUSTED"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContainIgnoringCase("geonames").doesNotContainIgnoringCase("quota");
+    }
+
+    @Test
+    void providerFailuresStillReturn502And504() throws Exception {
+        mvc.perform(get("/test/unavailable"))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().json("{\"code\":\"PROVIDER_UNAVAILABLE\"}", true));
+        mvc.perform(get("/test/timeout"))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(content().json("{\"code\":\"PROVIDER_TIMEOUT\"}", true));
+    }
+
     @RestController
     static class TestOnlyController {
+
+        @GetMapping("/test/busy")
+        String busy(@RequestParam("provider") Provider provider, @RequestParam("reason") BusyReason reason) {
+            throw new ProviderBusyException(provider, reason);
+        }
+
+        @GetMapping("/test/unavailable")
+        String unavailable() {
+            throw new ProviderUnavailableException(10);
+        }
+
+        @GetMapping("/test/timeout")
+        String timeout() {
+            throw new ProviderTimeoutException();
+        }
 
         record Location(double latitude, double longitude) {
         }

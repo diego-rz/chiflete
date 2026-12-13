@@ -11,6 +11,13 @@ services:
       # Credencial de GeoNames (002, ADR 0002): se lee del .env de la raíz, ignorado por git.
       GEONAMES_URL: ${GEONAMES_URL:-https://secure.geonames.org}
       GEONAMES_USERNAME: ${GEONAMES_USERNAME:-}
+      # Topes de uso de los proveedores (005, ADR 0005): el 80 % de su cupo. GeoNames se mide en créditos
+      # (3 por identificación). Un valor que no sea un entero positivo impide arrancar el backend.
+      OPEN_METEO_LIMIT_PER_MINUTE: ${OPEN_METEO_LIMIT_PER_MINUTE:-480}
+      OPEN_METEO_LIMIT_PER_HOUR: ${OPEN_METEO_LIMIT_PER_HOUR:-4000}
+      OPEN_METEO_LIMIT_PER_DAY: ${OPEN_METEO_LIMIT_PER_DAY:-8000}
+      GEONAMES_LIMIT_PER_HOUR: ${GEONAMES_LIMIT_PER_HOUR:-800}
+      GEONAMES_LIMIT_PER_DAY: ${GEONAMES_LIMIT_PER_DAY:-8000}
     # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp.
     healthcheck:
       test:

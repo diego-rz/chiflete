@@ -39,7 +39,7 @@ public class OpenMeteoCityCatalog implements CityCatalog {
         SearchResponse response = ProviderCalls.call(() -> client.get()
                 .uri(SEARCH_URI, text, count)
                 .retrieve()
-                .body(SearchResponse.class));
+                .body(SearchResponse.class), OpenMeteoQuota::translate);
         if (response == null || response.results() == null) {
             return List.of();
         }
@@ -53,7 +53,8 @@ public class OpenMeteoCityCatalog implements CityCatalog {
 
     /**
      * Ciudad por id de GeoNames (002). Un id inexistente llega como {@code 400} con un motivo
-     * concreto y significa "ninguna ciudad"; cualquier otro error es un fallo del proveedor.
+     * concreto y significa "ninguna ciudad"; un {@code 429} informa cupo agotado (005); cualquier otro
+     * error es un fallo del proveedor.
      */
     @Override
     public Optional<City> findById(long id) {
@@ -63,6 +64,10 @@ public class OpenMeteoCityCatalog implements CityCatalog {
                     if (!response.getStatusCode().isError()) {
                         return Optional.ofNullable(response.bodyTo(Result.class)).map(OpenMeteoCityCatalog::toCity);
                     }
+                    if (response.getStatusCode().value() == OpenMeteoQuota.TOO_MANY_REQUESTS) {
+                        ErrorResponse error = readQuietly(response);
+                        throw OpenMeteoQuota.notice(response.getHeaders(), error == null ? null : error.reason());
+                    }
                     if (response.getStatusCode().value() == 400) {
                         ErrorResponse error = response.bodyTo(ErrorResponse.class);
                         if (error != null && NOT_FOUND_REASON.equals(error.reason())) {
@@ -70,13 +75,23 @@ public class OpenMeteoCityCatalog implements CityCatalog {
                         }
                     }
                     throw new ProviderUnavailableException();
-                }));
+                }), OpenMeteoQuota::translate);
+    }
+
+    /** El cuerpo de error, o {@code null} si no se puede leer: el motivo solo sirve para clasificar. */
+    private static ErrorResponse readQuietly(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response) {
+        try {
+            return response.bodyTo(ErrorResponse.class);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     private static City toCity(Result r) {
         return new City(r.id(), r.name(), r.admin1(), r.country(), r.latitude(), r.longitude());
     }
 
+    /** El texto no se guarda ni se registra: solo se compara con su comienzo (005, research R2). */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record ErrorResponse(String reason) {
     }

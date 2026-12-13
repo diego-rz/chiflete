@@ -10,5 +10,11 @@ import ar.chiflete.weather.domain.UserLocation;
  */
 public interface NearbyPlaceFinder {
 
+    /**
+     * Si el proveedor puede atender peticiones, es decir, si tiene credencial (005, research R1). Sin
+     * ella la operación responde como un fallo del proveedor sin reservar consumo de ningún cupo.
+     */
+    boolean isConfigured();
+
     OptionalLong nearest(UserLocation location);
 }

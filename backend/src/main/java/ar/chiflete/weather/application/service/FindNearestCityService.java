@@ -9,6 +9,9 @@ import org.slf4j.LoggerFactory;
 import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.out.CityCatalog;
 import ar.chiflete.weather.application.port.out.NearbyPlaceFinder;
+import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
+import ar.chiflete.weather.application.port.out.UsageMetrics;
 import ar.chiflete.weather.domain.City;
 import ar.chiflete.weather.domain.Distance;
 import ar.chiflete.weather.domain.NearestCity;
@@ -21,6 +24,11 @@ import ar.chiflete.weather.domain.UserLocation;
  *
  * <p>Registra cada petición con su resultado y duración, y nada más: ni la ubicación, ni la ciudad,
  * ni la distancia, que juntas la revelarían (FR-020, FR-021).
+ *
+ * <p>Orden (005, R1, R3): validar la ubicación → credencial → topes → proveedor. Sin credencial
+ * responde como un fallo del proveedor sin reservar consumo. Con ella reserva de una vez GeoNames y
+ * Open-Meteo: si alguno está saturado no llama a ninguno. Lo que no llega a llamar (sin localidad
+ * cercana, fallo de GeoNames) cuenta igual: no se devuelve consumo.
  */
 public class FindNearestCityService implements FindNearestCity {
 
@@ -28,19 +36,32 @@ public class FindNearestCityService implements FindNearestCity {
 
     private final NearbyPlaceFinder finder;
     private final CityCatalog catalog;
+    private final ProviderGate gate;
+    private final UsageMetrics metrics;
 
-    public FindNearestCityService(NearbyPlaceFinder finder, CityCatalog catalog) {
+    public FindNearestCityService(NearbyPlaceFinder finder, CityCatalog catalog, ProviderGate gate,
+            UsageMetrics metrics) {
         this.finder = finder;
         this.catalog = catalog;
+        this.gate = gate;
+        this.metrics = metrics;
     }
 
     @Override
     public Optional<NearestCity> find(double latitude, double longitude) {
         UserLocation location = new UserLocation(latitude, longitude);
-        OperationLog operation = OperationLog.start(log, "NEAREST_CITY");
+        OperationLog operation = OperationLog.start(log, "NEAREST_CITY", metrics);
         Optional<City> city = operation.run(() -> {
-            OptionalLong id = finder.nearest(location);
-            return id.isPresent() ? catalog.findById(id.getAsLong()) : Optional.<City>empty();
+            if (!finder.isConfigured()) {
+                throw new ProviderUnavailableException();
+            }
+            // GeoNames primero: si los dos están al tope, el rechazo se atribuye a GeoNames (FR-055).
+            try (ProviderGate.Reservation reservation = gate.acquire(Provider.GEONAMES, Provider.OPEN_METEO)) {
+                OptionalLong id = reservation.call(Provider.GEONAMES, () -> finder.nearest(location));
+                return id.isPresent()
+                        ? reservation.call(Provider.OPEN_METEO, () -> catalog.findById(id.getAsLong()))
+                        : Optional.<City>empty();
+            }
         });
         operation.finish(city.isPresent() ? "SUCCESS" : "NO_CITY");
         return city.map(c -> new NearestCity(c,

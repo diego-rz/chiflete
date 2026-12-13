@@ -15,9 +15,11 @@ import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.CityCatalog;
 import ar.chiflete.weather.application.port.out.DailyForecastProvider;
+import ar.chiflete.weather.application.port.out.UsageMetrics;
 import ar.chiflete.weather.application.port.out.WeatherProvider;
 import ar.chiflete.weather.application.service.GetCurrentWeatherService;
 import ar.chiflete.weather.application.service.GetDailyForecastService;
+import ar.chiflete.weather.application.service.ProviderGate;
 import ar.chiflete.weather.application.service.SearchCitiesService;
 
 /**
@@ -50,17 +52,19 @@ public class OpenMeteoConfig {
     }
 
     @Bean
-    SearchCities searchCities(CityCatalog cityCatalog) {
-        return new SearchCitiesService(cityCatalog);
+    SearchCities searchCities(CityCatalog cityCatalog, ProviderGate gate, UsageMetrics metrics) {
+        return new SearchCitiesService(cityCatalog, gate, metrics);
     }
 
     @Bean
-    GetCurrentWeather getCurrentWeather(WeatherProvider weatherProvider, Clock clock) {
-        return new GetCurrentWeatherService(weatherProvider, clock);
+    GetCurrentWeather getCurrentWeather(WeatherProvider weatherProvider, Clock clock, ProviderGate gate,
+            UsageMetrics metrics) {
+        return new GetCurrentWeatherService(weatherProvider, clock, gate, metrics);
     }
 
     @Bean
-    GetDailyForecast getDailyForecast(DailyForecastProvider dailyForecastProvider) {
-        return new GetDailyForecastService(dailyForecastProvider);
+    GetDailyForecast getDailyForecast(DailyForecastProvider dailyForecastProvider, ProviderGate gate,
+            UsageMetrics metrics) {
+        return new GetDailyForecastService(dailyForecastProvider, gate, metrics);
     }
 }

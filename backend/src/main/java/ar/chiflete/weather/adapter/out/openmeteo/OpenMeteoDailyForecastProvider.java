@@ -47,7 +47,7 @@ public class OpenMeteoDailyForecastProvider implements DailyForecastProvider {
         DailyResponse response = ProviderCalls.call(() -> client.get()
                 .uri(DAILY_URI, latitude, longitude)
                 .retrieve()
-                .body(DailyResponse.class));
+                .body(DailyResponse.class), OpenMeteoQuota::translate);
         if (response == null || response.daily() == null || response.daily().time() == null) {
             return List.of();
         }

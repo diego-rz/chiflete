@@ -13,7 +13,8 @@ dato.
   [ADR 0001](../docs/adr/0001-arquitectura-inicial.md) y
   [ADR 0002](../docs/adr/0002-geocodificacion-inversa-geonames.md) (GeoNames) y
   [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md) (condición meteorológica) y
-  [ADR 0004](../docs/adr/0004-pronostico-diario.md) (pronóstico diario).
+  [ADR 0004](../docs/adr/0004-pronostico-diario.md) (pronóstico diario) y
+  [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md) (topes de uso de los proveedores).
 - **Condición y día/noche (003)**: la consulta de clima pide además `weather_code` e `is_day`. El
   adaptador los entrega sin clasificar. `WeatherCondition.fromWmoCode` (dominio) agrupa los
   códigos WMO en 8 categorías (reparto en
@@ -41,12 +42,13 @@ dato.
 ```text
 ar.chiflete.weather
 ├── domain/                 Modelo y reglas puras (sin Spring ni Jackson)
-├── application/            Casos de uso y puertos (sin Spring ni Jackson)
+├── application/            Casos de uso y puertos (sin Spring ni Jackson); ProviderGate: topes y pausas
 ├── adapter/in/web/         Controlador y traducción de errores (ApiExceptionHandler)
 ├── adapter/out/            ProviderCalls: traduce los fallos de cualquier proveedor
 ├── adapter/out/openmeteo/  Clientes de Open-Meteo (búsqueda, consulta por id, clima)
 ├── adapter/out/geonames/   Cliente de GeoNames (localidad más cercana)
-└── config/                 Beans (reloj, clientes y sus tiempos)
+├── adapter/out/metrics/    MicrometerUsageMetrics: métrica de saturación (chiflete.requests.busy)
+└── config/                 Beans (reloj, clientes y sus tiempos, topes de uso)
 ```
 
 ## Construir y ejecutar
@@ -85,6 +87,11 @@ y [`src/test/resources/geonames/`](src/test/resources/geonames/README.md).
 | `spring.http.clients.connect-timeout` / `read-timeout` | `1s` / `3s` | Búsqueda, clima y pronóstico: una llamada al proveedor por petición, por debajo del límite de 5 s del frontend |
 | `GEONAMES_URL` (`chiflete.geonames.url`) | `https://secure.geonames.org` | Localidad más cercana (`findNearbyPlaceNameJSON`) |
 | `GEONAMES_USERNAME` (`chiflete.geonames.username`) | vacío | Credencial de GeoNames. Vacía: el backend arranca, avisa en el log y `nearest-city` responde `502` |
+| `OPEN_METEO_LIMIT_PER_MINUTE` (`chiflete.limits.open-meteo.per-minute`) | `480` | Tope de llamadas a Open-Meteo en cualquier período de 60 s |
+| `OPEN_METEO_LIMIT_PER_HOUR` (`chiflete.limits.open-meteo.per-hour`) | `4000` | Tope en cualquier período de 60 minutos |
+| `OPEN_METEO_LIMIT_PER_DAY` (`chiflete.limits.open-meteo.per-day`) | `8000` | Tope en cualquier período de 24 horas |
+| `GEONAMES_LIMIT_PER_HOUR` (`chiflete.limits.geonames.per-hour`) | `800` | Tope de créditos de GeoNames en cualquier período de 60 minutos (3 créditos por identificación) |
+| `GEONAMES_LIMIT_PER_DAY` (`chiflete.limits.geonames.per-day`) | `8000` | Tope de créditos de GeoNames en cualquier período de 24 horas |
 
 Los tiempos de `nearest-city` no salen de `spring.http.clients.*`: sus dos llamadas en serie
 (GeoNames y Open-Meteo `/v1/get`) usan clientes propios con **1,5 s de conexión y 2 s de
@@ -102,8 +109,19 @@ registra. Para obtenerla:
 3. En local, ponerla en el `.env` de la raíz (lo lee `docker compose`; está en `.gitignore`), o
    exportarla antes de `./mvnw spring-boot:run` (`set -a; source ../.env; set +a`).
 
-El servicio gratuito permite **1 000 peticiones por hora y 10 000 por día** para toda la
-aplicación, sin garantía de disponibilidad. No se debe usar la cuenta `demo`.
+El servicio gratuito mide su cupo en **créditos: 1 000 por hora y 10 000 por día** para toda la
+aplicación, sin garantía de disponibilidad, y cada identificación de ciudad cuesta **3 créditos**.
+No se debe usar la cuenta `demo`.
+
+| Cupo de GeoNames | Créditos | Identificaciones de ciudad |
+|------------------|----------|----------------------------|
+| Por hora | 1 000 | 333 |
+| Tope propio por hora (80 %) | 800 | 266 |
+| Por día | 10 000 | 3 333 |
+| Tope propio por día (80 %) | 8 000 | 2 666 |
+
+Cada tope es el 80 % del cupo del proveedor, el margen para que una llamada que el proveedor cuente
+más tarde que el servicio no lo supere.
 
 Open-Meteo no requiere clave para uso no comercial.
 
@@ -115,6 +133,7 @@ Open-Meteo no requiere clave para uso no comercial.
 | `nearest-city`: ninguna localidad de 1 000 habitantes o más a 300 km o menos, u Open-Meteo no conoce su id | `404 {"code":"NO_CITY_FOUND"}` |
 | Open-Meteo o GeoNames responden con error, son inaccesibles o devuelven algo ilegible; credencial de GeoNames ausente; pronóstico sin ningún día | `502 {"code":"PROVIDER_UNAVAILABLE"}` |
 | Un proveedor no responde a tiempo (búsqueda, clima y pronóstico: 1 s de conexión, 3 s de tope; `nearest-city`: 1,5 s de conexión, 2 s de tope por llamada) | `504 {"code":"PROVIDER_TIMEOUT"}` |
+| Petición válida que no se atiende por saturación: tope propio alcanzado o cupo agotado del proveedor (ver "Topes de uso y pausa") | `503 {"code":"SERVICE_BUSY"}` |
 | Error no previsto | `500` sin cuerpo |
 
 Las excepciones de puerto no llevan mensaje ni causa, para que ni el motivo del proveedor ni la
@@ -128,21 +147,66 @@ un estado HTTP de error, así que el adaptador comprueba `status` en toda respue
 |--------|-------------|-----------------------|-----------|
 | (lista `geonames` vacía) o `15` | Sin localidad en el radio | 200 | `404 NO_CITY_FOUND` |
 | `10` | Usuario inválido o servicios web no habilitados | 401 | `502`, `providerStatus=10` en el log |
-| `18` / `19` / `20` | Cupo diario / por hora / semanal agotado | 200 | `502`, `providerStatus` en el log |
+| `18` / `19` / `20` | Cupo diario / por hora / semanal agotado | 200 | `503 SERVICE_BUSY` y pausa de 15 minutos de GeoNames; el log registra el proveedor y el motivo, no el código |
 | `24` | Radio mayor que el máximo gratuito (300 km) | 200 | `502`, `providerStatus=24` en el log |
 | Otro | Error del servicio | variable | `502`, `providerStatus` en el log |
+
+## Topes de uso y pausa
+
+El backend no consume de cada proveedor más de lo que su cupo permite ([ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md),
+FR-001 a FR-009). `ProviderGate` (capa de aplicación, en memoria) lleva, por proveedor, el consumo de
+**todas** las operaciones sumadas, con ventanas deslizantes exactas: una petición se admite solo si en
+ningún período de los configurados el consumo pasaría del tope.
+
+- **Qué consume**: cada llamada a Open-Meteo, 1; cada identificación de ciudad de GeoNames, 3 créditos.
+  `nearest-city` reserva de una vez GeoNames y Open-Meteo: si alguno está saturado, no llama a ninguno.
+  Una llamada que falla cuenta igual y no se devuelve consumo; tampoco el de la que no llegó a hacerse
+  (por ejemplo, la de Open-Meteo cuando GeoNames no encuentra ninguna localidad).
+- **El período de un consumo empieza al terminar la llamada** y, mientras dura, el consumo en curso no
+  caduca. Así el tope se cumple tanto si el proveedor cuenta la llamada al empezar como al terminar.
+  Toda reserva se cierra, también si la llamada falla.
+- **Pausa por cupo agotado**: si el proveedor informa que su cupo está agotado, no se lo llama durante
+  **60 segundos** si el aviso es el del cupo por minuto y durante **15 minutos** en cualquier otro caso. Si
+  ya había una pausa, se conserva el final más lejano. La petición que recibió el aviso también responde
+  `503`. Pasado el tiempo se vuelve a atender sola.
+
+  | Proveedor | Aviso | Pausa |
+  |-----------|-------|-------|
+  | Open-Meteo | `429` con `X-RateLimit-Window: 60`, o sin cabecera y con un motivo que empieza por "Minutely" | 60 s |
+  | Open-Meteo | `429` con otra ventana (3600, 86400), un motivo "Hourly…" o "Daily…", o cualquier otro `429` | 15 min |
+  | Open-Meteo | `429` "Too many concurrent requests" (sin cabecera de ventana) | No es cupo agotado: `502`, sin pausa |
+  | GeoNames | `status.value` 18, 19 o 20 | 15 min |
+
+  El texto que informa el proveedor nunca se registra ni se devuelve. Los avisos de Open-Meteo están
+  verificados en su código publicado y las fixtures de `429` son derivadas, no capturadas: no se
+  provocó el límite.
+- **Qué operaciones alcanza**: un proveedor saturado no impide las operaciones que no lo usan (con
+  GeoNames en pausa, la búsqueda, el clima y el pronóstico siguen funcionando). Orden en cada caso de
+  uso: validar → credencial (en `nearest-city`) → topes → proveedor: una petición inválida no consume y
+  sin `GEONAMES_USERNAME` `nearest-city` responde `502` sin reservar consumo.
+- **Respuesta**: `503 {"code":"SERVICE_BUSY"}` (contrato 1.4.0), sin indicar el proveedor ni el motivo;
+  lo ven el registro y la métrica.
+- **Configuración**: las cinco variables de la tabla de "Configuración". Un valor que no sea un entero
+  positivo, también vacío, impide arrancar y el error nombra la propiedad. El estado se pierde al
+  reiniciar, y con más de una instancia cada una llevaría su propia cuenta (ver el ADR).
 
 ## Observabilidad
 
 - Logs estructurados ECS en la salida estándar (`logging.structured.format.console=ecs`). Cada
   petición deja una línea con `operation` (`SEARCH`, `CURRENT_WEATHER`, `NEAREST_CITY` o
   `DAILY_FORECAST`),
-  `outcome` (`SUCCESS`, `NO_RESULTS`, `NO_CITY`, `PROVIDER_ERROR` o `TIMEOUT`), `durationMs`, y
+  `outcome` (`SUCCESS`, `NO_RESULTS`, `NO_CITY`, `PROVIDER_ERROR`, `TIMEOUT` o `SERVICE_BUSY`), `durationMs`, y
   `offset` o `latitude`/`longitude` (de la ciudad, nunca del usuario). En `NEAREST_CITY` solo se
   añade `providerStatus` si GeoNames devolvió un código de error: ni la ubicación del usuario, ni
   la ciudad, ni la distancia, ni la credencial. `DAILY_FORECAST` registra las coordenadas de la
-  ciudad y, si tiene éxito, `days` (cuántos días se devolvieron). Lo verifican `SearchPrivacyTest`,
-  `LocationPrivacyTest`, `ForecastPrivacyTest` y `MetricsTest`.
+  ciudad y, si tiene éxito, `days` (cuántos días se devolvieron). Con `SERVICE_BUSY` se añaden
+  `provider` (`OPEN_METEO` o `GEONAMES`) y `reason` (`LIMIT_REACHED` o `QUOTA_EXHAUSTED`), con nivel
+  `WARN` como los demás resultados que no son un éxito. Lo verifican `SearchPrivacyTest`,
+  `LocationPrivacyTest`, `ForecastPrivacyTest`, `MetricsTest` y `BusyObservabilityTest`.
+- `chiflete.requests.busy`: contador de peticiones válidas rechazadas por saturación, con las etiquetas
+  `provider` (`open_meteo`, `geonames`) y `reason` (`limit_reached`, `quota_exhausted`). Las cuatro
+  combinaciones existen desde el arranque con 0. Una ubicación con los dos proveedores saturados
+  cuenta un solo rechazo, el de GeoNames. Ninguna etiqueta lleva datos de la petición.
 - Actuator expone solo `health` y `metrics` (`/actuator/metrics/http.server.requests`,
   `/actuator/metrics/http.client.requests`).
 - Los errores HTTP solo llevan `{"code": ...}`; nunca trazas, rutas ni mensajes.
@@ -196,3 +260,11 @@ Resultado de los puntos "pendientes de verificar" del plan de 004 (2026-12-04 a 
 | Fecha local de la ciudad (T002) | Con `timezone=auto`, Tokio capturada a las 16:20 de Argentina empieza en `2026-12-05`, el día siguiente al de Argentina (SC-010). |
 | `ResponseStatusException` en el método provisorio (T013) | Respondía `500`, no `501`: el manejador genérico `@ExceptionHandler(Exception.class)` de `ApiExceptionHandler` la captura. No afecta a la implementación final. |
 | Servidor de lenguaje Java de VS Code | Si la extensión Java de VS Code (redhat.java) está abierta sobre el proyecto, compila en `backend/target/classes` a la vez que Maven y provoca `NoClassDefFoundError` al azar (`SearchCities`, `NoCityFoundException`) incluso tras `./mvnw clean`. `./mvnw clean verify` en un solo paso lo evitó; si persiste, cerrar o pausar la extensión mientras corren las pruebas. |
+
+Resultado de los puntos "pendientes de verificar" del plan de 005, fase de topes y pausa (2026-12-13):
+
+| Punto | Resultado |
+|-------|-----------|
+| Mensaje de arranque con un valor no válido (R4, T010) | Con `0`, un negativo, un decimal, un texto o un valor vacío en cualquiera de las cinco variables, el contexto no arranca y la cadena de causas nombra la propiedad completa (`LimitsConfigurationTest`). Un valor vacío no se sustituye por el de `application.yaml`: los topes no usan `@DefaultValue`, así que también impide arrancar. |
+| 429 de Open-Meteo con `retrieve()` | `RestClientResponseException` conserva las cabeceras y el cuerpo: `getResponseHeaders()` da `X-RateLimit-Window` y `getResponseBodyAs(...)` el motivo. Un cuerpo ilegible equivale a "cualquier otro 429" (pausa de 15 minutos). La traducción descarta la excepción original, así que ni la URL ni el texto del proveedor llegan a la de puerto. |
+| Cierre de reservas | Con 5 repeticiones de cada prueba de concurrencia de `ProviderGateTest` (demanda 10 veces el tope con hilos virtuales, éxitos, excepciones, `Error`, avisos de cupo y reservas sin llamar), el consumo en curso termina en 0. |

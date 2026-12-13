@@ -122,8 +122,9 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   `adapter.in.web` implementa las interfaces que `openapi-generator-maven-plugin` genera en
   `target/generated-sources` (paquetes `adapter.in.web.{api,model}`, no se editan);
   `adapter.out.openmeteo` implementa los puertos `CityCatalog` y `WeatherProvider`;
-  `adapter.out.geonames` implementa `NearbyPlaceFinder`. `adapter.out.ProviderCalls` traduce los
-  fallos de cualquier proveedor a las excepciones de puerto.
+  `adapter.out.geonames` implementa `NearbyPlaceFinder`; `adapter.out.metrics` implementa
+  `UsageMetrics`. `adapter.out.ProviderCalls` traduce los fallos de cualquier proveedor a las
+  excepciones de puerto, incluido el aviso de cupo agotado (`ProviderQuotaExhaustedException`).
 - **Sin persistencia ni caché.** Cada petición al backend hace una sola llamada al proveedor
   (1 s de conexión + 3 s de lectura), por debajo del límite de 5 s del frontend. La excepción es
   `POST /api/v1/nearest-city` (ver `docs/adr/0002-geocodificacion-inversa-geonames.md`): GeoNames
@@ -131,15 +132,29 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   uno. Ojo: en el cliente del JDK la conexión incluye el TLS y la lectura es el tope de TODA la
   petición, conexión incluida (2 s por llamada, 4 s en total). La ubicación viaja en el cuerpo, redondeada a 2
   decimales en el navegador y otra vez en el dominio (`UserLocation`).
+- **Topes de uso y pausa (005, `docs/adr/0005-uso-acotado-de-proveedores.md`)**: `ProviderGate`
+  (`application.service`, en memoria, sin Spring) suma el consumo de todas las operaciones por
+  proveedor con ventanas deslizantes exactas: Open-Meteo 480 por minuto, 4 000 por hora y 8 000 por
+  día; GeoNames 800 créditos por hora y 8 000 por día, a 3 créditos por identificación (los topes
+  son el 80 % del cupo y se cambian con `OPEN_METEO_LIMIT_PER_*` y `GEONAMES_LIMIT_PER_*`; un valor
+  no válido impide arrancar). Los cuatro casos de uso reservan antes de llamar (`gate.call(...)`);
+  `nearest-city` reserva GeoNames y Open-Meteo a la vez, con `try-with-resources`, y antes
+  comprueba `NearbyPlaceFinder.isConfigured()`. El período de un consumo empieza al terminar la
+  llamada y no se devuelve consumo. Si el proveedor informa cupo agotado, pausa de 60 s (aviso por
+  minuto de Open-Meteo) o 15 min. La saturación responde `503 SERVICE_BUSY`
+  (`ProviderBusyException`), se registra con `provider` y `reason` y se cuenta en
+  `chiflete.requests.busy`.
 - **Errores**: las excepciones de puerto (`ProviderUnavailableException`,
   `ProviderTimeoutException`) no llevan mensaje ni causa a propósito, para que la URL (que contiene
   el texto buscado, la ubicación o la credencial) no se filtre; `ProviderUnavailableException`
   solo puede llevar el código numérico de error de GeoNames (`providerStatus`). GeoNames informa
   errores con un objeto `status` y a veces con HTTP 200, por eso su adaptador usa `exchange(...)`.
-  `ApiExceptionHandler` responde solo `{"code": ...}`.
+  `ApiExceptionHandler` responde solo `{"code": ...}`. `ProviderBusyException` y
+  `ProviderQuotaExhaustedException` tampoco llevan mensaje ni causa; solo la primera sale del
+  `ProviderGate`.
 - **Observabilidad**: `OperationLog` (capa de aplicación) escribe una línea ECS por petición con
   `operation`, `outcome`, `durationMs` y `offset` o coordenadas de la ciudad (`NEAREST_CITY` no
-  añade nada de la ubicación). Actuator expone solo `health` y
+  añade nada de la ubicación); con `SERVICE_BUSY` añade `provider` y `reason`. Actuator expone solo `health` y
   `metrics`.
 - **Datos ausentes**: el backend los omite (Jackson `non_null`, nunca `null`); el frontend los
   muestra como "-". Observaciones de más de 2 h se marcan como desactualizadas.
@@ -160,6 +175,10 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
 
 ## Pruebas
 
+- Backend (005): las pruebas de topes y pausas arrancan la aplicación completa con un `HttpServer`
+  local que cuenta las llamadas (`test/support/SimulatedProviders`) y un reloj que avanza
+  (`MutableClock`); los topes y las pausas viven en beans que comparten los contextos de
+  prueba, así que cada clase usa ciudades propias o avanza su reloj más de 24 h.
 - Backend: Open-Meteo y GeoNames se simulan con `MockRestServiceServer` y respuestas reales
   capturadas en `backend/src/test/resources/{openmeteo,geonames}/`. Las pruebas de contrato (`*ContractTest`) validan las
   respuestas contra `contract/openapi.yaml` con `openapi-request-validator-mockmvc`.

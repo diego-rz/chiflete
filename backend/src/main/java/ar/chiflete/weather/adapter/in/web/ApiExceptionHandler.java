@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import ar.chiflete.weather.adapter.in.web.model.Error;
 import ar.chiflete.weather.adapter.in.web.model.Error.CodeEnum;
+import ar.chiflete.weather.application.port.out.ProviderBusyException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 
@@ -38,6 +39,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(NoCityFoundException.class)
     ResponseEntity<Error> noCityFound(NoCityFoundException ex) {
         return error(HttpStatus.NOT_FOUND, CodeEnum.NO_CITY_FOUND);
+    }
+
+    /** Tope alcanzado o cupo agotado: no es un fallo del proveedor ni un error propio (005, FR-009). */
+    @ExceptionHandler(ProviderBusyException.class)
+    ResponseEntity<Error> serviceBusy(ProviderBusyException ex) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, CodeEnum.SERVICE_BUSY);
     }
 
     @ExceptionHandler(ProviderUnavailableException.class)

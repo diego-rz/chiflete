@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,17 +15,26 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import ar.chiflete.weather.application.port.out.DailyForecastProvider;
+import ar.chiflete.weather.application.port.out.BusyReason;
+import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ProviderBusyException;
+import ar.chiflete.weather.application.port.out.ProviderQuotaExhaustedException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
+import ar.chiflete.weather.application.service.Gates.RecordingMetrics;
 import ar.chiflete.weather.domain.DailyForecast;
 import ar.chiflete.weather.domain.DailyObservation;
+import ar.chiflete.weather.support.MutableClock;
 
 class GetDailyForecastServiceTest {
 
     private static final LocalDate FIRST = LocalDate.parse("2026-12-04");
 
+    private final MutableClock clock = new MutableClock(Instant.parse("2026-12-13T12:00:00Z"));
+    private final RecordingMetrics metrics = new RecordingMetrics();
     private final FakeProvider provider = new FakeProvider();
-    private final GetDailyForecastService service = new GetDailyForecastService(provider);
+    private final GetDailyForecastService service =
+            new GetDailyForecastService(provider, Gates.limited(clock, 2, 1_000_000), metrics);
     private final LogCapture logs = new LogCapture(GetDailyForecastService.class);
 
     @AfterEach
@@ -96,6 +106,54 @@ class GetDailyForecastServiceTest {
         assertThat(LogCapture.keyValues(logs.events().get(1)))
                 .containsEntry("operation", "DAILY_FORECAST").containsEntry("outcome", "TIMEOUT")
                 .containsEntry("longitude", -64.18105).containsKey("durationMs");
+    }
+
+    // ---- Topes y pausa (005, FR-001, FR-005, FR-009, FR-054, FR-055) ----
+
+    @Test
+    void withTheLimitReachedItDoesNotCallTheProviderAndLogsTheBusyOutcomeWithCoordinates() {
+        service.daily(-31.4135, -64.18105);
+        service.daily(-31.4135, -64.18105);
+        logs.events().clear();
+
+        assertThatThrownBy(() -> service.daily(-31.4135, -64.18105)).isInstanceOfSatisfying(
+                ProviderBusyException.class, busy -> {
+                    assertThat(busy.provider()).isEqualTo(Provider.OPEN_METEO);
+                    assertThat(busy.reason()).isEqualTo(BusyReason.LIMIT_REACHED);
+                });
+
+        assertThat(provider.requests).hasSize(2);
+        assertThat(logs.events()).hasSize(1);
+        assertThat(LogCapture.keyValues(logs.events().getFirst()))
+                .containsEntry("operation", "DAILY_FORECAST")
+                .containsEntry("outcome", "SERVICE_BUSY")
+                .containsEntry("provider", "OPEN_METEO")
+                .containsEntry("reason", "LIMIT_REACHED")
+                .containsEntry("latitude", -31.4135)
+                .doesNotContainKey("days")
+                .containsKey("durationMs");
+        assertThat(metrics.busy).containsExactly(new RecordingMetrics.Busy(Provider.OPEN_METEO, BusyReason.LIMIT_REACHED));
+    }
+
+    @Test
+    void aQuotaNoticeAnswersBusyAndPausesTheProvider() {
+        provider.failure = new ProviderQuotaExhaustedException(false);
+
+        assertThatThrownBy(() -> service.daily(-31.4135, -64.18105)).isInstanceOf(ProviderBusyException.class);
+        assertThatThrownBy(() -> service.daily(-31.4135, -64.18105)).isInstanceOf(ProviderBusyException.class);
+
+        assertThat(provider.requests).hasSize(1);
+        assertThat(metrics.busy).hasSize(2).allMatch(busy -> busy.reason() == BusyReason.QUOTA_EXHAUSTED);
+    }
+
+    @Test
+    void anInvalidRequestIsRejectedBeforeTheLimitsAndConsumesNothing() {
+        service.daily(-31.4135, -64.18105);
+        service.daily(-31.4135, -64.18105);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> service.daily(0, 181));
+
+        assertThat(metrics.busy).isEmpty();
     }
 
     static final class FakeProvider implements DailyForecastProvider {
