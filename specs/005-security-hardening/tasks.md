@@ -37,9 +37,9 @@ description: "Task list for feature 005-security-hardening"
 
 **Purpose**: contrato 1.4.0, fixtures y ADR aceptados.
 
-- [ ] T001 Copiar `specs/005-security-hardening/contracts/openapi.yaml` a `contract/openapi.yaml` y ejecutar `make generate`. Cubre FR-010, FR-029 y FR-074. **Terminado**: versión 1.4.0 con `SERVICE_BUSY`, 503 en las cuatro operaciones, 413 y 415 en `nearest-city`, formato de las coordenadas y antigüedad de hasta 5 minutos; `make test` en verde sin tocar código.
-- [ ] T002 [P] Crear las fixtures `backend/src/test/resources/openmeteo/error-429-{minutely,hourly,daily,concurrent}.json` y `backend/src/test/resources/geonames/error-{hourly,weekly}-limit.json`, derivadas de las fuentes de research R2, **sin llamar a los proveedores**. Documentarlas como derivadas, con las cabeceras que las acompañan, en el `README.md` de cada carpeta. Prepara FR-005. **Terminado**: mismo formato que `error-400.json` y `error-daily-limit.json`.
-- [ ] T003 [P] Pasar a "Aceptado" `docs/adr/0005-uso-acotado-de-proveedores.md` y `docs/adr/0006-guarda-de-peticiones-del-frontend.md`, y enlazarlos desde "Ampliado por" de `docs/adr/0001-arquitectura-inicial.md` y desde `docs/adr/0002-geocodificacion-inversa-geonames.md`. Cubre FR-057. **Terminado**: enlaces en ambos sentidos.
+- [X] T001 Copiar `specs/005-security-hardening/contracts/openapi.yaml` a `contract/openapi.yaml` y ejecutar `make generate`. Cubre FR-010, FR-029 y FR-074. **Terminado**: versión 1.4.0 con `SERVICE_BUSY`, 503 en las cuatro operaciones, 413 y 415 en `nearest-city`, formato de las coordenadas y antigüedad de hasta 5 minutos; `make test` en verde sin tocar código.
+- [X] T002 [P] Crear las fixtures `backend/src/test/resources/openmeteo/error-429-{minutely,hourly,daily,concurrent}.json` y `backend/src/test/resources/geonames/error-{hourly,weekly}-limit.json`, derivadas de las fuentes de research R2, **sin llamar a los proveedores**. Documentarlas como derivadas, con las cabeceras que las acompañan, en el `README.md` de cada carpeta. Prepara FR-005. **Terminado**: mismo formato que `error-400.json` y `error-daily-limit.json`.
+- [X] T003 [P] Pasar a "Aceptado" `docs/adr/0005-uso-acotado-de-proveedores.md` y `docs/adr/0006-guarda-de-peticiones-del-frontend.md`, y enlazarlos desde "Ampliado por" de `docs/adr/0001-arquitectura-inicial.md` y desde `docs/adr/0002-geocodificacion-inversa-geonames.md`. Cubre FR-057. **Terminado**: enlaces en ambos sentidos.
 
 ---
 

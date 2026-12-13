@@ -9,7 +9,11 @@
   inversa con GeoNames para la funcionalidad 002; excepción a "una sola llamada al proveedor"),
   [ADR 0003](./0003-presentacion-de-la-condicion.md) (condición meteorológica y presentación
   visual para la funcionalidad 003) y [ADR 0004](./0004-pronostico-diario.md) (pronóstico diario
-  de 7 días con endpoint propio para la funcionalidad 004)
+  de 7 días con endpoint propio para la funcionalidad 004),
+  [ADR 0005](./0005-uso-acotado-de-proveedores.md) (topes de uso de los proveedores, respuestas
+  guardadas y acceso de operación; cambia la decisión 5 para la funcionalidad 005) y
+  [ADR 0006](./0006-guarda-de-peticiones-del-frontend.md) (guarda de peticiones y política de
+  recursos del frontend, también de 005)
 
 ## Contexto
 

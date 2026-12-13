@@ -6,6 +6,8 @@
 - **Fuentes**: [plan.md](../../specs/002-user-location/plan.md) y
   [research.md](../../specs/002-user-location/research.md) (R1–R5)
 - **Relacionado**: [ADR 0001](./0001-arquitectura-inicial.md) (arquitectura inicial)
+- **Ampliado por**: [ADR 0005](./0005-uso-acotado-de-proveedores.md) (tope propio sobre el cupo de
+  GeoNames, pausa si el proveedor lo da por agotado y respuesta `SERVICE_BUSY`, funcionalidad 005)
 
 ## Contexto
 

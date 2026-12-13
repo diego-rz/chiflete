@@ -1,6 +1,6 @@
 # ADR 0006: Guarda de peticiones y política de recursos del frontend
 
-- **Estado**: Propuesto (se acepta con la aprobación del plan de 005)
+- **Estado**: Aceptado (con la aprobación del plan de 005)
 - **Fecha**: 2026-12-12
 - **Funcionalidad**: [005 Endurecimiento del servicio](../../specs/005-security-hardening/spec.md)
 - **Fuentes**: [plan.md](../../specs/005-security-hardening/plan.md) y
