@@ -1,11 +1,14 @@
 package ar.chiflete.weather.adapter.in.web;
 
+import java.io.IOException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -15,6 +18,7 @@ import ar.chiflete.weather.adapter.in.web.model.Error.CodeEnum;
 import ar.chiflete.weather.application.port.out.ProviderBusyException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Traduce las excepciones a las respuestas de error del contrato. Los cuerpos solo llevan
@@ -28,12 +32,30 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
             ServletRequestBindingException.class,
             TypeMismatchException.class,
-            // Cuerpo JSON ilegible: su mensaje puede contener la ubicación del usuario, por eso se
-            // responde sin registrarlo (002, research R11).
-            HttpMessageNotReadableException.class,
             IllegalArgumentException.class})
     ResponseEntity<Error> invalidRequest(Exception ex) {
         return error(HttpStatus.BAD_REQUEST, CodeEnum.INVALID_REQUEST);
+    }
+
+    /**
+     * Cuerpo JSON ilegible: su mensaje puede contener la ubicación del usuario, por eso se responde
+     * sin registrarlo (002, research R11). Si lo ilegible es que el contenido pasó del límite, que la
+     * lectura acotada corta, es un 413 (005, FR-020), que prevalece sobre el 400 (FR-080).
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Error> unreadableContent(HttpMessageNotReadableException ex, HttpServletResponse response)
+            throws IOException {
+        if (ContentTooLargeException.isCausedBy(ex)) {
+            ContentRejection.send(response, HttpStatus.PAYLOAD_TOO_LARGE);
+            return null;
+        }
+        return error(HttpStatus.BAD_REQUEST, CodeEnum.INVALID_REQUEST);
+    }
+
+    /** Contenido que no se declara como JSON (005, FR-022): se rechaza sin leerlo ni esperarlo (FR-021). */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    void unsupportedMediaType(HttpServletResponse response) throws IOException {
+        ContentRejection.send(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     }
 
     @ExceptionHandler(NoCityFoundException.class)

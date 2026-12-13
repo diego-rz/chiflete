@@ -14,7 +14,9 @@ dato.
   [ADR 0002](../docs/adr/0002-geocodificacion-inversa-geonames.md) (GeoNames) y
   [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md) (condición meteorológica) y
   [ADR 0004](../docs/adr/0004-pronostico-diario.md) (pronóstico diario) y
-  [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md) (topes de uso de los proveedores).
+  [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md) (topes de uso de los proveedores) y
+  [ADR 0006](../docs/adr/0006-guarda-de-peticiones-del-frontend.md) (guarda de peticiones; el límite
+  del contenido de este componente está en "Contenido acotado").
 - **Condición y día/noche (003)**: la consulta de clima pide además `weather_code` e `is_day`. El
   adaptador los entrega sin clasificar. `WeatherCondition.fromWmoCode` (dominio) agrupa los
   códigos WMO en 8 categorías (reparto en
@@ -43,7 +45,7 @@ dato.
 ar.chiflete.weather
 ├── domain/                 Modelo y reglas puras (sin Spring ni Jackson)
 ├── application/            Casos de uso y puertos (sin Spring ni Jackson); ProviderGate: topes y pausas
-├── adapter/in/web/         Controlador y traducción de errores (ApiExceptionHandler)
+├── adapter/in/web/         Controlador, traducción de errores (ApiExceptionHandler) y límite del contenido (RequestLimits)
 ├── adapter/out/            ProviderCalls: traduce los fallos de cualquier proveedor
 ├── adapter/out/openmeteo/  Clientes de Open-Meteo (búsqueda, consulta por id, clima)
 ├── adapter/out/geonames/   Cliente de GeoNames (localidad más cercana)
@@ -133,6 +135,8 @@ Open-Meteo no requiere clave para uso no comercial.
 | `nearest-city`: ninguna localidad de 1 000 habitantes o más a 300 km o menos, u Open-Meteo no conoce su id | `404 {"code":"NO_CITY_FOUND"}` |
 | Open-Meteo o GeoNames responden con error, son inaccesibles o devuelven algo ilegible; credencial de GeoNames ausente; pronóstico sin ningún día | `502 {"code":"PROVIDER_UNAVAILABLE"}` |
 | Un proveedor no responde a tiempo (búsqueda, clima y pronóstico: 1 s de conexión, 3 s de tope; `nearest-city`: 1,5 s de conexión, 2 s de tope por llamada) | `504 {"code":"PROVIDER_TIMEOUT"}` |
+| `nearest-city`: contenido de más de 1024 bytes (declarado o leído) | `413 {"code":"INVALID_REQUEST"}` |
+| `nearest-city`: contenido que no se declara como `application/json` (o sin tipo) | `415 {"code":"INVALID_REQUEST"}` |
 | Petición válida que no se atiende por saturación: tope propio alcanzado o cupo agotado del proveedor (ver "Topes de uso y pausa") | `503 {"code":"SERVICE_BUSY"}` |
 | Error no previsto | `500` sin cuerpo |
 
@@ -192,6 +196,38 @@ ningún período de los configurados el consumo pasaría del tope.
   cambio, impide arrancar. Un tope de GeoNames de 1 o 2 arranca, pero no admite ninguna identificación,
   porque cada una cuesta 3 créditos: el mínimo útil es 3. El estado se pierde al reiniciar, y con más de
   una instancia cada una llevaría su propia cuenta (ver el ADR).
+
+## Contenido acotado
+
+`POST /api/v1/nearest-city` es la única operación que acepta contenido, y lo limita a **1024 bytes** y a
+**JSON** (005, FR-020 a FR-022; [ADR 0006](../docs/adr/0006-guarda-de-peticiones-del-frontend.md),
+research R8). Una petición rechazada no llega al servicio: no llama a ningún proveedor y no consume
+cupo (FR-026).
+
+| Situación | Respuesta | Quién la decide |
+|-----------|-----------|-----------------|
+| Tipo distinto de `application/json` (con o sin juego de caracteres) o ausente | `415 {"code":"INVALID_REQUEST"}` | Spring al elegir la operación (`consumes` del contrato); `ApiExceptionHandler` la escribe |
+| Tamaño declarado (`Content-Length`) de más de 1024 bytes | `413 {"code":"INVALID_REQUEST"}`, sin esperar el contenido | `RequestLimits` como `HandlerInterceptor` |
+| Sin tamaño declarado (por partes), más de 1024 bytes | `413 {"code":"INVALID_REQUEST"}`, al llegar al byte 1025 | `RequestLimits` como `RequestBodyAdvice`: `BoundedInputStream` |
+| Hasta 1024 bytes que no son una ubicación válida | `400 {"code":"INVALID_REQUEST"}` | Como antes |
+
+- **Orden** (FR-080): el tipo (415) se decide antes que el tamaño (413) porque Spring elige la
+  operación antes de ejecutar el interceptor, y el 413 antes que el 400 porque la lectura acotada corta
+  antes de interpretar el contenido.
+- **Memoria constante** (SC-005): `BoundedInputStream` nunca pide al origen más de 1025 bytes, ofrezca lo
+  que ofrezca el cliente. El exceso se señala con `ContentTooLargeException`, sin mensaje ni causa (el
+  contenido es la ubicación del usuario), que los lectores de JSON envuelven: el manejador la busca en
+  la cadena de causas.
+- **Rechazo sin esperar** (FR-021): `ContentRejection` escribe el 413 o el 415 con su tamaño y
+  `Connection: close` y lo entrega (`flushBuffer`) **antes de volver** al contenedor. Si no, Tomcat
+  descarta primero el contenido que no se leyó al terminar la petición, y un cliente que declara un
+  tamaño y no lo envía dejaría la respuesta retenida hasta que venza su tiempo de espera. Con el cierre
+  de la conexión, Tomcat no sigue recibiendo lo que el cliente ofrezca.
+- **Alcance**: el interceptor se registra solo para esa ruta (`config/WebConfig`). El contenido
+  enviado a las demás rutas y operaciones (FR-081) queda para una fase posterior de 005.
+- **Pruebas**: `BoundedContentContractTest` (servidor HTTP real y sockets en bruto con `support/RawHttp`:
+  límite exacto, tamaño declarado sin enviar, 300 MB por partes y declarados, tipos, orden, un rechazo no
+  consume y gana al 503) y `RequestLimitsTest` (la lectura acotada y el interceptor).
 
 ## Observabilidad
 

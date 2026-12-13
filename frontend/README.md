@@ -60,6 +60,48 @@ Ver [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md) y el
   `outcome: "SERVICE_BUSY"` y nivel `WARN`. El registro no lleva texto buscado, ubicación ni la URL del
   backend.
 
+## Contenido acotado (005)
+
+`POST /api/nearest-city` es la única operación que acepta contenido: JSON de **1024 bytes** como máximo
+(FR-020 a FR-022, FR-026, FR-028; [ADR 0006](../docs/adr/0006-guarda-de-peticiones-del-frontend.md),
+research R8). Su ruta decide, en este orden y sin llamar nunca al backend con una petición rechazada:
+
+| Orden | Situación | Respuesta |
+|-------|-----------|-----------|
+| 1 | `Content-Type` que no es `application/json`, con o sin parámetros (`; charset=utf-8`), o ausente | `415 {"code":"INVALID_REQUEST"}`, sin leer el contenido |
+| 2 | `Content-Length` mayor de 1024 | `413 {"code":"INVALID_REQUEST"}`, sin leer ni esperar el contenido |
+| 3 | Sin tamaño declarado, más de 1024 bytes al leer | `413 {"code":"INVALID_REQUEST"}`: se deja de leer al llegar el trozo que pasa del límite y no se conserva |
+| 4 | Hasta 1024 bytes que no son JSON | `400 {"code":"INVALID_REQUEST"}`, como antes |
+
+- **Una sola definición de la respuesta**: `src/lib/api-responses.ts` (`rejection`) construye el cuerpo del
+  tipo `Error` del contrato. La reutilizarán los 404 y 405 de las rutas (fase siguiente de 005).
+- **Memoria constante** (SC-005): `readBounded` (en la ruta) suma los bytes de cada trozo antes de
+  guardarlo y deja de leer al pasar el límite, ofrezca lo que ofrezca el cliente.
+- **Cierre de la conexión**: el 413 y el 415 llevan `Connection: close`, para que el servidor corte en
+  lugar de recibir lo que el cliente siga enviando. Cortar en el mismo instante en que se termina de
+  responder hace que un cliente que sigue enviando reciba un reinicio de la conexión que le descarta
+  el final de la respuesta, así que el cuerpo se entrega con un margen de `CLOSE_GRACE_MS` (50 ms) antes
+  del cierre. Sin margen, entre el 15 y el 40 % de los intentos de 300 MB perdían el cuerpo.
+- **Cancelación de la lectura** (413 por lectura): `rejection` la pide (`onDelivered`) en el turno
+  siguiente a que Next.js toma el cuerpo JSON, es decir, cuando ya lo escribió en la conexión y 50 ms
+  antes del cierre; no en el mismo instante del cierre ni antes de escribir. Cancelar antes de que se
+  escriba la respuesta dejaba al cliente con la cabecera y sin el cuerpo. Medido contra el servidor
+  compilado, con clientes que ofrecen 300 MB: 1 600 intentos con 8 clientes simultáneos (413 y 415, con y
+  sin tamaño declarado), todos con el estado y el JSON completos, incluido el terminador del cuerpo por
+  partes; las E2E de `bounded-content.spec.ts` pasan 360 de 360 tres veces con `--repeat-each=15` y
+  120 de 120 con `-g "300 MB" --repeat-each=40`. Una respuesta sin terminador es posible en principio
+  (el cliente puede ver el reinicio antes que el final), por eso esas E2E la toleran y exigen el estado y
+  el JSON completos.
+- **Memoria y bytes aceptados**: Next.js no lee el contenido si la ruta no lo pide, y el servidor
+  deja de aceptar al llenarse los búferes del sistema: por conexión se aceptaron unos 6 MiB (5,8 a 7,1 MiB
+  en cientos de intentos), tanto con 300 MB como con 1 200 MB ofrecidos. El RSS del servidor pasó de ~100
+  MB en reposo a un pico de ~121 MB tras 60 conexiones de 300 MB y de 1 200 MB (el mismo pico), y de
+  ~235 MB con 8 clientes simultáneos; no depende de lo ofrecido. Las rutas y los métodos que no aceptan
+  contenido (FR-081) y el límite de tamaño total del borde (FR-082) quedan para otras fases.
+- **Pruebas**: `tests/unit/api/nearest-city-route.test.ts` y `tests/unit/lib/api-responses.test.ts`;
+  en E2E, `bounded-content.spec.ts`, con sockets en bruto (`tests/e2e/raw-http.ts`) contra el build y
+  el backend simulado, que cuenta lo que recibe.
+
 ## Presentación del tiempo (003)
 
 Ver [ADR 0003](../docs/adr/0003-presentacion-de-la-condicion.md).
@@ -238,6 +280,8 @@ npm test                          # tsc + Vitest + Playwright; o, desde la raíz
   tanda de "vill…", Rawson, Puerto Madryn, las ubicaciones 15,5 / 20,5 y 15,6 / 20,6, y las
   respuestas lentas de "lent…" y Zapala). El simulador cuenta lo que recibe y lo que el cliente
   corta (`GET /__stats`). Las pruebas de búsqueda de 001 a 004 esperan 350 ms tras escribir.
+- Contenido acotado (005): ver "Contenido acotado (005)". Las E2E con 300 MB generan el contenido en
+  flujo, sin reservarlo en memoria.
 - La geolocalización se simula con `context.grantPermissions(["geolocation"])` y
   `context.setGeolocation(...)`; los errores, sustituyendo `navigator.geolocation` con
   `addInitScript` (`tests/e2e/location*.spec.ts`).

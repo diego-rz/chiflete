@@ -175,6 +175,15 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   sale o no se pone y se omite; una hora ilegible es un dato ausente y una fecha ilegible da 502. El
   UV se redondea en el dominio; su nivel y los colores de la OMS están en
   `src/lib/weather-presentation.ts`.
+- **Contenido acotado (005, `docs/adr/0006-guarda-de-peticiones-del-frontend.md`)**: `POST /api/v1/nearest-city`
+  es la única operación que acepta contenido: JSON de 1024 bytes como máximo (415 si no es
+  `application/json`, 413 si lo pasa; orden 415 → 413 → 400, y un rechazo no llama a proveedores ni
+  consume cupo). En el backend, `RequestLimits` (interceptor para el tamaño declarado y
+  `RequestBodyAdvice` para la lectura acotada) y `ContentRejection`, que entrega el 413/415 antes de
+  volver al contenedor para no esperar un contenido que no llega. En el frontend, la ruta `nearest-city`
+  y `src/lib/api-responses.ts` (`rejection`); el 413 y el 415 cierran la conexión tras un margen de
+  50 ms (ver el README del frontend: sin margen, el cliente perdía el cuerpo). El contenido enviado a
+  rutas que no lo aceptan (FR-081) queda para la fase de US3.
 
 ## Pruebas
 

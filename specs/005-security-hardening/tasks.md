@@ -108,11 +108,11 @@ description: "Task list for feature 005-security-hardening"
 
 **Independent Test**: contenidos a ambos lados del límite, con y sin tamaño declarado.
 
-- [ ] T024 [P] [US2] **[CONTRATO]** `test/adapter/in/web/BoundedContentContractTest.java`, servidor HTTP real y sockets: 1024 bytes se aceptan por tamaño; 1025 declarados y sin enviar → 413 en menos de 1 s (FR-020, FR-021); por partes, 413 con la lectura detenida y los bytes aceptados acotados aunque se ofrezcan 300 MB (SC-005); otro tipo o ninguno → 415, y con juego de caracteres se acepta (FR-022); 413 y 415 declarados en `contract/openapi.yaml` y cuerpos válidos según él (FR-028, FR-029); ningún proveedor recibe llamadas (FR-026); una ubicación válida responde igual que antes.
-- [ ] T025 [P] [US2] **[ACEPTACIÓN]** Los mismos casos en el frontend: `tests/unit/api/nearest-city-route.test.ts` y `tests/e2e/bounded-content.spec.ts` con `node:net` contra el build (FR-020, FR-021, FR-022), comprobando que el backend simulado no recibe nada (FR-026).
-- [ ] T026 [US2] `main/adapter/in/web/RequestLimits.java` (interceptor para el tamaño declarado y `RequestBodyAdvice` para la lectura acotada), registro en `main/config/WebConfig.java` y 413 y 415 en `ApiExceptionHandler`. Cubre FR-020 a FR-022, FR-026 y FR-028. Orden y detalle en research R8.
-- [ ] T027 [US2] `src/lib/api-responses.ts` (respuesta de rechazo con el tipo `Error` del contrato) y `src/app/api/nearest-city/route.ts`: tipo → tamaño declarado → lectura acotada y cancelada al pasar del límite. Cubre FR-020 a FR-022, FR-026 y FR-028.
-- [ ] T028 [US2] Documentar los límites y los estados 413 y 415 en `backend/README.md` y `frontend/README.md`, y cerrar la fase con `make test` en verde.
+- [X] T024 [P] [US2] **[CONTRATO]** `test/adapter/in/web/BoundedContentContractTest.java`, servidor HTTP real y sockets: 1024 bytes se aceptan por tamaño; 1025 declarados y sin enviar → 413 en menos de 1 s (FR-020, FR-021); por partes, 413 con la lectura detenida y los bytes aceptados acotados aunque se ofrezcan 300 MB (SC-005); otro tipo o ninguno → 415, y con juego de caracteres se acepta (FR-022); 413 y 415 declarados en `contract/openapi.yaml` y cuerpos válidos según él (FR-028, FR-029); ningún proveedor recibe llamadas (FR-026); una ubicación válida responde igual que antes.
+- [X] T025 [P] [US2] **[ACEPTACIÓN]** Los mismos casos en el frontend: `tests/unit/api/nearest-city-route.test.ts` y `tests/e2e/bounded-content.spec.ts` con `node:net` contra el build (FR-020, FR-021, FR-022), comprobando que el backend simulado no recibe nada (FR-026).
+- [X] T026 [US2] `main/adapter/in/web/RequestLimits.java` (interceptor para el tamaño declarado y `RequestBodyAdvice` para la lectura acotada), registro en `main/config/WebConfig.java` y 413 y 415 en `ApiExceptionHandler`. Cubre FR-020 a FR-022, FR-026 y FR-028. Orden y detalle en research R8.
+- [X] T027 [US2] `src/lib/api-responses.ts` (respuesta de rechazo con el tipo `Error` del contrato) y `src/app/api/nearest-city/route.ts`: tipo → tamaño declarado → lectura acotada y cancelada al pasar del límite. Cubre FR-020 a FR-022, FR-026 y FR-028.
+- [X] T028 [US2] Documentar los límites y los estados 413 y 415 en `backend/README.md` y `frontend/README.md`, y cerrar la fase con `make test` en verde.
 
 **Checkpoint**: las dos historias P1 están completas.
 
