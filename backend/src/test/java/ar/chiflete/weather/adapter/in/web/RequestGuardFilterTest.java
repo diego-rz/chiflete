@@ -11,14 +11,16 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Decisión de rutas y métodos del filtro de entrada (005, FR-027, FR-028, FR-080). El orden completo de
- * los rechazos, con el servidor real, lo comprueba {@code UnexpectedRequestsContractTest}.
+ * Decisión de rutas y métodos del filtro de entrada (005, FR-027, FR-028, FR-080), en sus dos modos: el del
+ * acceso de la API y el del acceso de operación (FR-041, FR-042). El orden completo de los rechazos, con el
+ * servidor real, lo comprueban {@code UnexpectedRequestsContractTest} y {@code OperationsAccessTest}.
  */
 class RequestGuardFilterTest {
 
     private static final String INVALID_REQUEST = "{\"code\":\"INVALID_REQUEST\"}";
 
-    private final RequestGuardFilter filter = new RequestGuardFilter();
+    private final RequestGuardFilter filter = RequestGuardFilter.forApi();
+    private final RequestGuardFilter operations = RequestGuardFilter.forOperations();
 
     private record Outcome(MockHttpServletResponse response, MockFilterChain chain) {
         boolean passed() {
@@ -27,6 +29,10 @@ class RequestGuardFilterTest {
     }
 
     private Outcome run(MockHttpServletRequest request) throws Exception {
+        return run(filter, request);
+    }
+
+    private static Outcome run(RequestGuardFilter filter, MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
         filter.doFilter(request, response, chain);
@@ -37,9 +43,7 @@ class RequestGuardFilterTest {
     @CsvSource({
             "GET,/api/v1/cities", "HEAD,/api/v1/cities", "OPTIONS,/api/v1/cities",
             "GET,/api/v1/current-weather", "HEAD,/api/v1/daily-forecast", "OPTIONS,/api/v1/daily-forecast",
-            "POST,/api/v1/nearest-city", "OPTIONS,/api/v1/nearest-city",
-            "GET,/actuator/health", "GET,/actuator/health/liveness", "GET,/actuator/metrics",
-            "GET,/actuator/metrics/chiflete.requests.busy"})
+            "POST,/api/v1/nearest-city", "OPTIONS,/api/v1/nearest-city"})
     void aPublishedRouteWithAnAdmittedMethodProceeds(String method, String path) throws Exception {
         Outcome outcome = run(new MockHttpServletRequest(method, path));
 
@@ -76,7 +80,9 @@ class RequestGuardFilterTest {
             "GET,/error", "GET,/api", "GET,/api/", "GET,/api/v1/", "GET,/api/v1/cities/", "GET,/api/v1/cities/1",
             "GET,/api/v1/cities;x=1", "GET,/api/v1/%63ities", "GET,/api/V1/cities", "GET,/api//v1/cities",
             "GET,/actuator", "GET,/actuator/env", "GET,/actuator/beans", "GET,/actuator/loggers",
-            "GET,/actuator/healthy", "GET,/actuator/metricsx", "TRACE,/actuator/env"})
+            "GET,/actuator/healthy", "GET,/actuator/metricsx", "TRACE,/actuator/env",
+            "GET,/actuator/health", "GET,/actuator/health/liveness", "GET,/actuator/metrics",
+            "GET,/actuator/metrics/chiflete.requests.busy", "POST,/actuator/health", "OPTIONS,/actuator/metrics"})
     void anUnpublishedRouteIsNotFound(String method, String path) throws Exception {
         Outcome outcome = run(new MockHttpServletRequest(method, path));
 
@@ -86,18 +92,96 @@ class RequestGuardFilterTest {
         assertThat(outcome.response().getHeader("Allow")).isNull();
     }
 
+    @ParameterizedTest(name = "{0} {1} en el acceso de operación: sigue su curso (005, FR-040, FR-042)")
+    @CsvSource({
+            "GET,/actuator/health", "HEAD,/actuator/health", "OPTIONS,/actuator/health",
+            "GET,/actuator/health/liveness", "GET,/actuator/health/readiness",
+            "GET,/actuator/metrics", "HEAD,/actuator/metrics", "GET,/actuator/metrics/chiflete.requests.busy"})
+    void anOperationalRouteWithAnAdmittedMethodProceeds(String method, String path) throws Exception {
+        Outcome outcome = run(operations, new MockHttpServletRequest(method, path));
+
+        assertThat(outcome.passed()).isTrue();
+        assertThat(outcome.response().getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest(name = "{0} {1} en el acceso de operación: 405 con el Allow real (005, FR-027)")
+    @CsvSource({
+            "POST,/actuator/health", "PUT,/actuator/metrics", "DELETE,/actuator/metrics/jvm.memory.used",
+            "PATCH,/actuator/health/liveness", "TRACE,/actuator/health", "PROPFIND,/actuator/metrics"})
+    void anOperationalRouteWithAMethodItDoesNotAdmitIsRejected(String method, String path) throws Exception {
+        Outcome outcome = run(operations, new MockHttpServletRequest(method, path));
+
+        assertThat(outcome.passed()).isFalse();
+        assertThat(outcome.response().getStatus()).isEqualTo(405);
+        assertThat(outcome.response().getHeader("Allow")).isEqualTo("GET, HEAD, OPTIONS");
+        assertThat(outcome.response().getContentAsString()).isEqualTo(INVALID_REQUEST);
+    }
+
+    @ParameterizedTest(name = "{0} {1} en el acceso de operación: 404 con cualquier método (005, FR-027, FR-042)")
+    @CsvSource({
+            "GET,/actuator", "GET,/actuator/", "GET,/actuator/env", "GET,/actuator/info", "GET,/actuator/healthy",
+            "GET,/actuator/metricsx", "GET,/Actuator/health", "GET,/actuator/Health", "GET,/actuator/health;x=1",
+            "GET,/actuator//health", "GET,/", "GET,/error", "GET,/nope", "POST,/error", "TRACE,/error",
+            "TRACE,/actuator", "OPTIONS,/actuator", "PUT,/nope", "GET,/api/v1/cities", "POST,/api/v1/nearest-city"})
+    void anyOtherRouteInTheOperationsAccessIsNotFound(String method, String path) throws Exception {
+        Outcome outcome = run(operations, new MockHttpServletRequest(method, path));
+
+        assertThat(outcome.passed()).isFalse();
+        assertThat(outcome.response().getStatus()).isEqualTo(404);
+        assertThat(outcome.response().getContentAsString()).isEqualTo(INVALID_REQUEST);
+        assertThat(outcome.response().getHeader("Allow")).isNull();
+    }
+
+    @Test
+    @DisplayName("En el acceso de operación el contenido declarado no llega a la ruta y la respuesta se entrega entera (005, FR-081)")
+    void declaredContentIsHiddenFromTheOperationalRoutes() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/health");
+        request.setContentType("application/json");
+        request.setContent("{\"x\":1}".getBytes());
+        request.addHeader("Transfer-Encoding", "chunked");
+        request.addHeader("Accept", "application/json");
+
+        Outcome outcome = run(operations, request);
+
+        assertThat(outcome.passed()).isTrue();
+        jakarta.servlet.http.HttpServletRequest seen = (jakarta.servlet.http.HttpServletRequest) outcome.chain()
+                .getRequest();
+        assertThat(seen.getContentLengthLong()).isZero();
+        assertThat(seen.getContentType()).isNull();
+        assertThat(seen.getHeader("Transfer-Encoding")).isNull();
+        assertThat(seen.getHeader("Accept")).isEqualTo("application/json");
+        assertThat(java.util.Collections.list(seen.getHeaderNames())).containsExactly("Accept");
+        assertThat(seen.getInputStream().read()).isEqualTo(-1);
+        assertThat(seen.getReader().read()).isEqualTo(-1);
+        assertThat(outcome.response().getHeader("Connection")).isEqualTo("close");
+        assertThat(outcome.response().isCommitted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Sin contenido la petición a una ruta de operación pasa tal cual y sin cortar la conexión (005, FR-081)")
+    void withoutContentTheOperationalRequestIsUntouched() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/metrics");
+
+        Outcome outcome = run(operations, request);
+
+        assertThat(outcome.chain().getRequest()).isSameAs(request);
+        assertThat(outcome.response().getHeader("Connection")).isNull();
+    }
+
     @Test
     @DisplayName("TRACE nunca llega al servlet, que repetiría las cabeceras de la petición (005, FR-027)")
     void traceNeverReachesTheServlet() throws Exception {
-        for (String path : new String[] {"/api/v1/cities", "/actuator/health", "/nope"}) {
-            MockHttpServletRequest request = new MockHttpServletRequest("TRACE", path);
-            request.addHeader("Authorization", "Zqxwvtext");
+        for (RequestGuardFilter each : new RequestGuardFilter[] {filter, operations}) {
+            for (String path : new String[] {"/api/v1/cities", "/actuator/health", "/nope"}) {
+                MockHttpServletRequest request = new MockHttpServletRequest("TRACE", path);
+                request.addHeader("Authorization", "Zqxwvtext");
 
-            Outcome outcome = run(request);
+                Outcome outcome = run(each, request);
 
-            assertThat(outcome.passed()).as(path).isFalse();
-            assertThat(outcome.response().getStatus()).isIn(404, 405);
-            assertThat(outcome.response().getContentAsString()).doesNotContain("Zqxwvtext");
+                assertThat(outcome.passed()).as(path).isFalse();
+                assertThat(outcome.response().getStatus()).isIn(404, 405);
+                assertThat(outcome.response().getContentAsString()).doesNotContain("Zqxwvtext");
+            }
         }
     }
 

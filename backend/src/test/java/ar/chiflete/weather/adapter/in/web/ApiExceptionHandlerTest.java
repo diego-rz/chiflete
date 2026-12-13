@@ -148,8 +148,68 @@ class ApiExceptionHandlerTest {
         assertThat(output.getAll()).doesNotContain("Unexpected error");
     }
 
+    @Test
+    void aClientErrorFromTheContainerOrASubsystemIsA400WithoutDetailsAndWithoutLogErrors(CapturedOutput output)
+            throws Exception {
+        // Lo que lanza Actuator ante un parámetro mal formado y lo que lanza Tomcat al leerlos (005, FR-030).
+        for (String path : new String[] {"/test/bad-request", "/test/bad-parameter"}) {
+            String body = mvc.perform(get(path))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(content().json("{\"code\":\"INVALID_REQUEST\"}", true))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(body).doesNotContain("Zqxwv");
+        }
+
+        assertThat(output.getAll()).doesNotContain("Unexpected error").doesNotContain("Zqxwv")
+                .doesNotContain("ERROR");
+    }
+
+    @Test
+    void aStatusExceptionOfAClientErrorKeepsItsStatus(CapturedOutput output) throws Exception {
+        mvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(content().json("{\"code\":\"INVALID_REQUEST\"}", true));
+
+        assertThat(output.getAll()).doesNotContain("Unexpected error");
+    }
+
+    @Test
+    void aStatusExceptionOfAServerErrorIsStillLoggedAsAnErrorWithoutDetails(CapturedOutput output)
+            throws Exception {
+        mvc.perform(get("/test/server-error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string(""));
+
+        assertThat(output.getAll()).contains("Unexpected error").contains("ERROR").doesNotContain("Zqxwv");
+    }
+
     @RestController
     static class TestOnlyController {
+
+        @GetMapping("/test/bad-request")
+        String badRequest() {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid tag Zqxwv");
+        }
+
+        @GetMapping("/test/bad-parameter")
+        String badParameter() {
+            throw new org.apache.tomcat.util.http.InvalidParameterException("Zqxwv");
+        }
+
+        @GetMapping("/test/conflict")
+        String conflict() {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "Zqxwv");
+        }
+
+        @GetMapping("/test/server-error")
+        String serverError() {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "Zqxwv");
+        }
 
         @GetMapping(value = "/test/json", produces = MediaType.APPLICATION_JSON_VALUE)
         String json() {

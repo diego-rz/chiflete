@@ -44,7 +44,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Bean
     FilterRegistrationBean<RequestGuardFilter> requestGuardFilter() {
         FilterRegistrationBean<RequestGuardFilter> registration = new FilterRegistrationBean<>(
-                new RequestGuardFilter());
+                RequestGuardFilter.forApi());
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         return registration;
     }

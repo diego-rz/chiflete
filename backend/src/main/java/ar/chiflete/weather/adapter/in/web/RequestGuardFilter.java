@@ -6,6 +6,7 @@ import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.ContentCachingResponseWrapper;
 
 import ar.chiflete.weather.adapter.in.web.api.CitiesApi;
 import ar.chiflete.weather.adapter.in.web.api.WeatherApi;
@@ -24,11 +25,23 @@ import jakarta.servlet.http.HttpServletResponse;
  *       y sea cual sea el formato pedido, antes que cualquier otro motivo.
  *   <li>Un método que la ruta publicada no admite responde 405, antes que el tipo, el formato, el tamaño
  *       y los parámetros. HEAD acompaña a GET; OPTIONS lo responde Spring MVC con el {@code Allow} real.
- *   <li>TRACE nunca llega al servlet, que repetiría las cabeceras de la petición en la respuesta.
+ *   <li>TRACE nunca llega al servlet, que repetiría las cabeceras de la petición en la respuesta: ninguna
+ *       ruta lo admite, así que es un 404 o un 405.
  * </ul>
  *
- * <p>Las rutas son las constantes {@code PATH_*} que genera {@code contract/openapi.yaml}: una ruta
- * nueva del contrato se publica sin tocar este filtro. Se compara la ruta tal como llega, sin
+ * <p>Tiene dos modos, uno por acceso (005, FR-040 a FR-042, research R11):
+ *
+ * <ul>
+ *   <li>{@link #forApi()}, en el acceso de la API: publica las rutas del contrato. Salud y métricas no
+ *       están, así que responden 404.
+ *   <li>{@link #forOperations()}, en el acceso de operación, que es otro contexto web y al que no llegan
+ *       los filtros de la aplicación: publica solo {@code /actuator/health} y {@code /actuator/metrics},
+ *       con lo que cuelga de ellas, y solo con GET, HEAD y OPTIONS. Todo lo demás, el índice de Actuator
+ *       y {@code /error} incluidos, es un 404.
+ * </ul>
+ *
+ * <p>Las rutas de la API son las constantes {@code PATH_*} que genera {@code contract/openapi.yaml}: una
+ * ruta nueva del contrato se publica sin tocar este filtro. Se compara la ruta tal como llega, sin
  * normalizar: una variante (barra final, parámetros de ruta, codificada) no es la ruta publicada.
  *
  * <p>La respuesta lleva el cuerpo del contrato y se entrega antes de volver al contenedor (ver
@@ -44,40 +57,81 @@ public class RequestGuardFilter extends OncePerRequestFilter {
     private static final Route READ = new Route(Set.of("GET", "HEAD", "OPTIONS"), "GET, HEAD, OPTIONS");
     private static final Route LOCATION = new Route(Set.of("POST", "OPTIONS"), "POST, OPTIONS");
 
-    private static final Map<String, Route> ROUTES = Map.of(
+    private static final Map<String, Route> API_ROUTES = Map.of(
             CitiesApi.PATH_SEARCH_CITIES, READ,
             WeatherApi.PATH_GET_CURRENT_WEATHER, READ,
             WeatherApi.PATH_GET_DAILY_FORECAST, READ,
             CitiesApi.PATH_FIND_NEAREST_CITY, LOCATION);
 
-    /** Salud y métricas comparten el puerto de la API hasta que pasen al de operación. */
-    private static final Set<String> OPERATIONAL = Set.of("/actuator/health", "/actuator/metrics");
+    /** Salud y métricas, y lo que cuelga de ellas (grupos de salud, métricas por nombre). */
+    private static final Set<String> OPERATIONAL_ROOTS = Set.of("/actuator/health", "/actuator/metrics");
+
+    private final Map<String, Route> routes;
+    private final Set<String> roots;
+    /** Ninguna ruta publicada acepta contenido: la petición pasa sin él (FR-081). */
+    private final boolean hidesContent;
+
+    private RequestGuardFilter(Map<String, Route> routes, Set<String> roots, boolean hidesContent) {
+        this.routes = routes;
+        this.roots = roots;
+        this.hidesContent = hidesContent;
+    }
+
+    /** El filtro del acceso de la API: las rutas del contrato. */
+    public static RequestGuardFilter forApi() {
+        return new RequestGuardFilter(API_ROUTES, Set.of(), false);
+    }
+
+    /** El filtro del acceso de operación: salud y métricas, solo de lectura. */
+    public static RequestGuardFilter forOperations() {
+        return new RequestGuardFilter(Map.of(), OPERATIONAL_ROOTS, true);
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
         String method = request.getMethod();
-        Route route = ROUTES.get(path);
+        Route route = routeOf(path);
 
-        if (route == null && !isOperational(path)) {
+        if (route == null) {
             reject(request, response, HttpStatus.NOT_FOUND, null);
-        } else if (route != null && !route.methods().contains(method)) {
+        } else if (!route.methods().contains(method)) {
             reject(request, response, HttpStatus.METHOD_NOT_ALLOWED, route.allow());
-        } else if (method.equals("TRACE")) {
-            reject(request, response, HttpStatus.METHOD_NOT_ALLOWED, null);
+        } else if (hidesContent && hasContent(request)) {
+            passWithoutContent(request, response, chain);
         } else {
             chain.doFilter(request, response);
         }
     }
 
-    private static boolean isOperational(String path) {
-        for (String root : OPERATIONAL) {
+    /**
+     * La ruta no acepta contenido y el cliente lo declara o lo envía: no se lee (FR-081). Se responde con la
+     * petición sin contenido y {@code Connection: close}, y la respuesta, completa y con su tamaño, se entrega
+     * antes de volver al contenedor, que si no esperaría el contenido que no llega (ver
+     * {@link ContentRejection}). Salud y métricas son respuestas pequeñas: se guardan enteras para ello.
+     */
+    private static void passWithoutContent(HttpServletRequest request, HttpServletResponse response,
+            FilterChain chain) throws ServletException, IOException {
+        response.setHeader("Connection", "close");
+        ContentCachingResponseWrapper complete = new ContentCachingResponseWrapper(response);
+        chain.doFilter(new ContentlessRequest(request), complete);
+        complete.copyBodyToResponse();
+        response.flushBuffer();
+    }
+
+    /** La ruta publicada que corresponde a la petición, o nulo si no es de las que publica este acceso. */
+    private Route routeOf(String path) {
+        Route route = routes.get(path);
+        if (route != null) {
+            return route;
+        }
+        for (String root : roots) {
             if (path.equals(root) || path.startsWith(root + "/")) {
-                return true;
+                return READ;
             }
         }
-        return false;
+        return null;
     }
 
     private static void reject(HttpServletRequest request, HttpServletResponse response, HttpStatus status,

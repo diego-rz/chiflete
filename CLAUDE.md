@@ -87,7 +87,7 @@ Backend (`backend/`, JDK 25, wrapper de Maven):
 ./mvnw verify                                   # pruebas (genera las interfaces del contrato)
 ./mvnw test -Dtest=SearchCitiesServiceTest      # una clase
 ./mvnw test -Dtest='SearchCitiesServiceTest#nombreDelMetodo'
-./mvnw spring-boot:run                          # http://localhost:8080
+./mvnw spring-boot:run                          # API en :8080; salud y métricas en :8081
 ```
 
 Frontend (`frontend/`, Node 24):
@@ -158,7 +158,14 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
 - **Observabilidad**: `OperationLog` (capa de aplicación) escribe una línea ECS por petición con
   `operation`, `outcome`, `durationMs` y `offset` o coordenadas de la ciudad (`NEAREST_CITY` no
   añade nada de la ubicación); con `SERVICE_BUSY` añade `provider` y `reason`. Actuator expone solo `health` y
-  `metrics`.
+  `metrics`, y por un acceso aparte (005, US5): ver "Acceso de operación" abajo.
+- **Acceso de operación (005, US5)**: `management.server.port: ${MANAGEMENT_PORT:8081}`. La API (8080) responde
+  404 a `/actuator/*`; el 8081 solo publica `GET`/`HEAD`/`OPTIONS` sobre `/actuator/health` (sin detalles) y
+  `/actuator/metrics`, y todo lo demás es 404 o 405. Es otro contexto web: `RequestGuardFilter.forOperations()`
+  y `allowTrace` se registran allí con `config/ManagementWebConfig` (clase sin `@Configuration`, listada en
+  `META-INF/spring/...ManagementContextConfiguration.imports`). Compose no publica el 8081 y el healthcheck del
+  backend lo consulta ahí. Las pruebas ponen `management.server.port=0` en
+  `src/test/resources/config/application.properties` para que los contextos no choquen.
 - **Datos ausentes**: el backend los omite (Jackson `non_null`, nunca `null`); el frontend los
   muestra como "-". Observaciones de más de 2 h se marcan como desactualizadas.
 - **Condición (003, `docs/adr/0003-presentacion-de-la-condicion.md`)**: el dominio clasifica el

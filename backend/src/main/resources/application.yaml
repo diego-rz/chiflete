@@ -41,10 +41,22 @@ logging:
     org.springframework.web.servlet.PageNotFound: "OFF"
 
 management:
+  server:
+    # Salud y métricas se sirven por un acceso distinto del de la API, que no sale de la red interna
+    # (005, FR-040, FR-043, research R11).
+    port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:
         include: health,metrics
+      # Sin el índice de Actuator, que lista lo que se publica (005, FR-042, FR-027).
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      # La salud responde solo el estado, sin componentes ni detalles, se pidan como se pidan (005, FR-042).
+      show-details: never
+      show-components: never
 
 chiflete:
   # Topes de uso de los proveedores (005, ADR 0005): el 80 % del cupo de cada uno. GeoNames se mide en

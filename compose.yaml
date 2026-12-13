@@ -18,13 +18,14 @@ services:
       OPEN_METEO_LIMIT_PER_DAY: ${OPEN_METEO_LIMIT_PER_DAY:-8000}
       GEONAMES_LIMIT_PER_HOUR: ${GEONAMES_LIMIT_PER_HOUR:-800}
       GEONAMES_LIMIT_PER_DAY: ${GEONAMES_LIMIT_PER_DAY:-8000}
-    # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp.
+    # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp. La salud se sirve en el
+    # acceso de operación, el 8081, que no se publica (005, FR-040, FR-043).
     healthcheck:
       test:
         - CMD
         - bash
         - -c
-        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'
+        - 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'
       interval: 5s
       timeout: 3s
       retries: 20

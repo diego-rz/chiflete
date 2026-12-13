@@ -28,7 +28,7 @@ es el único que habla con los proveedores externos (Open-Meteo y GeoNames). Det
 |---|---|---|---|
 | Navegador | React 19 (cliente) | Es el cliente | Habla solo con el frontend. Pide la geolocalización al navegador solo al pulsar "Usar mi ubicación" y la reduce a 2 decimales antes de enviarla. |
 | Frontend | Next.js 16 (servidor standalone, Node 24), imagen `node:24-alpine` | Sí (puerto 3000) | Página única, estáticos de `/_next/*` y Route Handlers `GET /api/cities`, `GET /api/current-weather`, `GET /api/daily-forecast`, `POST /api/nearest-city`. Llama al backend con un tope de 5 s (`src/lib/backend-client.ts`). |
-| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml`; Actuator en el mismo puerto (8080) con `health` y `metrics`. Sin base de datos ni caché. |
+| Backend | Java 25, Spring Boot 4.1 (MVC, virtual threads), imagen `eclipse-temurin:25-jre` | No (solo red interna) | API `/api/v1/*` según `contract/openapi.yaml` en el puerto 8080; `health` y `metrics` de Actuator en otro puerto (8081, acceso de operación), que tampoco se publica. Sin base de datos ni caché. |
 | Open-Meteo Geocoding API | Tercero | — | Búsqueda de ciudades por nombre (`/v1/search`) y por id (`/v1/get`). |
 | Open-Meteo Forecast API | Tercero | — | Clima actual y pronóstico diario (`/v1/forecast`). |
 | GeoNames (API web) | Tercero | — | Localidad más cercana a una ubicación (`findNearbyPlaceNameJSON`). Requiere usuario. |
@@ -46,7 +46,7 @@ flowchart LR
   end
   subgraph interna["Red interna (Kubernetes: red del clúster; en local: red de Docker de compose)"]
     fe["Frontend Next.js :3000<br/>página + /api/*"]
-    be["Backend Spring Boot :8080<br/>/api/v1/* + /actuator/{health,metrics}"]
+    be["Backend Spring Boot<br/>:8080 /api/v1/*<br/>:8081 /actuator/{health,metrics}"]
   end
   subgraph terceros["Proveedores externos"]
     omg["Open-Meteo Geocoding<br/>/v1/search, /v1/get"]
@@ -104,7 +104,7 @@ Fronteras que cruzan los datos:
 | `GEONAMES_USERNAME` | Variable de entorno en tiempo de ejecución (en local, `.env` de la raíz, ignorado por git) | Backend, en la URL de la llamada a GeoNames | Nunca en el repositorio, logs, métricas ni respuestas (constitución, Principio IV). |
 | Datos meteorológicos y nombres de ciudades | Open-Meteo / GeoNames | Backend (dominio) → frontend → interfaz | No se persisten. |
 | Logs operativos | Frontend y backend | Salida estándar (JSON; ECS en el backend) | `operation`, `outcome`, `durationMs`, estado, `offset` o coordenadas de la ciudad, `providerStatus` de GeoNames. |
-| Métricas | Actuator | `/actuator/metrics` del backend | `http.server.requests` y `http.client.requests` con plantillas de URI (sin valores). |
+| Métricas | Actuator | `/actuator/metrics` del backend (acceso de operación, 8081) | `http.server.requests` y `http.client.requests` con plantillas de URI (sin valores). |
 
 ## Proveedores externos
 
@@ -197,8 +197,8 @@ BACKEND_URL=http://127.0.0.1:4010 PORT=3100 HOSTNAME=127.0.0.1 node .next/standa
 
 - **URL pública local**: A: `http://localhost:3000` (compose publica `3000:3000` en todas las
   interfaces del equipo; úsalo en un equipo de confianza). B: `http://127.0.0.1:3100`.
-- **Servicios internos alcanzables desde la red de Docker**: A: `frontend:3000`, `backend:8080`
-  (incluye `/actuator/health` y `/actuator/metrics`). B: backend simulado en `127.0.0.1:4010` del
+- **Servicios internos alcanzables desde la red de Docker**: A: `frontend:3000`, `backend:8080` (API) y `backend:8081`
+  (acceso de operación: `/actuator/health` y `/actuator/metrics`). B: backend simulado en `127.0.0.1:4010` del
   anfitrión.
 - **Red de Docker**: A: `chiflete-dinamico_default`. B: ninguna (procesos del anfitrión; el escáner
   usa `--network=host`).

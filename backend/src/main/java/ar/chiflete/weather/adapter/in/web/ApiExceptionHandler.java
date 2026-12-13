@@ -3,6 +3,7 @@ package ar.chiflete.weather.adapter.in.web;
 import java.io.IOException;
 import java.util.Set;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -11,12 +12,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -110,6 +114,23 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ProviderTimeoutException.class)
     ResponseEntity<Error> providerTimeout(ProviderTimeoutException ex) {
         return error(HttpStatus.GATEWAY_TIMEOUT, CodeEnum.PROVIDER_TIMEOUT);
+    }
+
+    /**
+     * Error del cliente que lanza un subsistema por su cuenta (005, FR-030): una {@code ResponseStatusException}
+     * 4xx, como la de Actuator ante una etiqueta de métrica mal formada, o el fallo de Tomcat al leer una
+     * consulta mal codificada. Este consejo también se aplica al acceso de operación, que es otro contexto
+     * web. Es un 4xx sin registro de error y sin el mensaje, que repetiría lo que envió el cliente. Una
+     * excepción de estado 5xx sigue siendo un error propio.
+     */
+    @ExceptionHandler({ResponseStatusException.class, ErrorResponseException.class, InvalidParameterException.class})
+    ResponseEntity<?> clientError(Exception ex) {
+        if (ex instanceof ErrorResponse response) {
+            HttpStatus status = HttpStatus.resolve(response.getStatusCode().value());
+            return status != null && status.is4xxClientError() ? error(status, CodeEnum.INVALID_REQUEST)
+                    : unexpected(ex);
+        }
+        return error(HttpStatus.BAD_REQUEST, CodeEnum.INVALID_REQUEST);
     }
 
     @ExceptionHandler(Exception.class)

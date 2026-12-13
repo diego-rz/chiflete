@@ -45,12 +45,12 @@ dato.
 ar.chiflete.weather
 ├── domain/                 Modelo y reglas puras (sin Spring ni Jackson)
 ├── application/            Casos de uso y puertos (sin Spring ni Jackson); ProviderGate: topes y pausas
-├── adapter/in/web/         Controlador, traducción de errores (ApiExceptionHandler, ApiErrorController), filtro de entrada (RequestGuardFilter), límite del contenido y comprobación de parámetros (RequestLimits, QueryParameters)
+├── adapter/in/web/         Controlador, traducción de errores (ApiExceptionHandler, ApiErrorController), filtro de entrada con un modo por acceso (RequestGuardFilter, ContentlessRequest), límite del contenido y comprobación de parámetros (RequestLimits, QueryParameters)
 ├── adapter/out/            ProviderCalls: traduce los fallos de cualquier proveedor
 ├── adapter/out/openmeteo/  Clientes de Open-Meteo (búsqueda, consulta por id, clima)
 ├── adapter/out/geonames/   Cliente de GeoNames (localidad más cercana)
 ├── adapter/out/metrics/    MicrometerUsageMetrics: métrica de saturación (chiflete.requests.busy)
-└── config/                 Beans (reloj, clientes y sus tiempos, topes de uso)
+└── config/                 Beans (reloj, clientes y sus tiempos, topes de uso) y lo propio del acceso de operación (ManagementWebConfig)
 ```
 
 ## Construir y ejecutar
@@ -58,7 +58,7 @@ ar.chiflete.weather
 Requisitos: JDK 25 (`JAVA_HOME` apuntando a él). Maven no hace falta: se usa el wrapper.
 
 ```bash
-./mvnw spring-boot:run          # http://localhost:8080
+./mvnw spring-boot:run          # API en http://localhost:8080; salud y métricas en http://localhost:8081
 ./mvnw -DskipTests package      # target/chiflete-backend-0.0.1-SNAPSHOT.jar
 ```
 
@@ -66,7 +66,7 @@ Con Docker, desde la raíz del repositorio (el contexto de build es la raíz, pa
 `contract/`):
 
 ```bash
-docker compose up --build       # el backend queda solo en la red interna de compose
+docker compose up --build       # el backend queda solo en la red interna de compose (ni el 8080 ni el 8081 se publican)
 ```
 
 ## Pruebas
@@ -94,6 +94,7 @@ y [`src/test/resources/geonames/`](src/test/resources/geonames/README.md).
 | `OPEN_METEO_LIMIT_PER_DAY` (`chiflete.limits.open-meteo.per-day`) | `8000` | Tope en cualquier período de 24 horas |
 | `GEONAMES_LIMIT_PER_HOUR` (`chiflete.limits.geonames.per-hour`) | `800` | Tope de créditos de GeoNames en cualquier período de 60 minutos (3 créditos por identificación) |
 | `GEONAMES_LIMIT_PER_DAY` (`chiflete.limits.geonames.per-day`) | `8000` | Tope de créditos de GeoNames en cualquier período de 24 horas |
+| `MANAGEMENT_PORT` (`management.server.port`) | `8081` | Puerto del acceso de operación (salud y métricas), distinto del de la API. No se publica. Debe ser distinto del de la API: si coinciden, el backend no arranca (`OperationsPortCheck`). Ver [Acceso de operación](#acceso-de-operación-005) |
 
 Los tiempos de `nearest-city` no salen de `spring.http.clients.*`: sus dos llamadas en serie
 (GeoNames y Open-Meteo `/v1/get`) usan clientes propios con **1,5 s de conexión y 2 s de
@@ -254,8 +255,8 @@ se decide:
   no es la ruta publicada. HEAD acompaña a GET; OPTIONS lo responde Spring MVC con `200` y el `Allow`
   real (`GET,HEAD,OPTIONS`, o `POST,OPTIONS` en `nearest-city`); cualquier otro método registrado
   (`PUT`, `PATCH`, `DELETE`, `TRACE`, `PROPFIND`…) es `405`, también el que Tomcat acepta sin que Spring
-  lo conozca. Salud y métricas (`/actuator/health` y `/actuator/metrics`, con lo que cuelga de ellas) siguen
-  en el mismo puerto hasta que pasen al de operación; cualquier otra ruta de Actuator es `404`.
+  lo conozca. Salud y métricas ya no se sirven en este acceso: son `404` como cualquier otra ruta que no es
+  de la API (ver [Acceso de operación](#acceso-de-operación-005)).
 - **TRACE**: el conector lo admite (`config/WebConfig`, `setAllowTrace(true)`) para que lo responda el
   filtro. Con el valor por omisión, el contenedor lo rechazaría antes de saber si la ruta existe; y si
   llegara al servlet, este repetiría las cabeceras de la petición en la respuesta.
@@ -282,7 +283,8 @@ se decide:
 - **Contenido que la ruta no acepta** (FR-081, SC-005): ninguna ruta lo interpreta. El filtro de entrada
   va por delante del de formularios de Spring (que leería el contenido de PUT, PATCH y DELETE), y un
   rechazo entrega la respuesta antes de volver al contenedor (`ContentRejection`), con `Connection: close`
-  si la petición traía contenido. Tomcat descarta lo que el cliente ofrezca sin acumularlo.
+  si la petición traía contenido. Tomcat descarta lo que el cliente ofrezca sin acumularlo. Salud y métricas
+  tampoco lo aceptan: su acceso lo oculta ([Acceso de operación](#acceso-de-operación-005)).
 - **Dominio**: `CitySearchQuery` comprueba `0 ≤ offset ≤ 99` **antes** de sumar `offset + limit`: con
   `Integer.MAX_VALUE` la suma desbordaría y parecería válida. `offset=99&limit=1` es válido.
 - **Configuración** (`application.yaml`): las propiedades de error son `spring.web.error.*` (Spring Boot 4;
@@ -294,6 +296,58 @@ se decide:
   fila comprueba que el registro no tiene errores ni lo que envió el cliente), más `RequestGuardFilterTest`,
   `QueryParametersTest`, `ApiExceptionHandlerTest`, `ApiErrorControllerTest`, `ApiErrorPageTest` y
   `CitySearchQueryTest`.
+
+## Acceso de operación (005)
+
+La salud y las métricas se sirven por un puerto distinto del de la API (FR-040, [ADR 0005](../docs/adr/0005-uso-acotado-de-proveedores.md),
+research R11), para poder enrutar la API sin información operativa.
+
+| Acceso | Puerto | Publica | Todo lo demás |
+|--------|--------|---------|---------------|
+| API | `8080` | `/api/v1/*` del contrato | `404` (también `/actuator/*`, FR-041) |
+| Operación | `8081` (`MANAGEMENT_PORT`) | `GET`, `HEAD` y `OPTIONS` sobre `/actuator/health` y `/actuator/metrics`, con lo que cuelga de ellas | `404`; otro método sobre esas rutas, `405` con `Allow` (FR-027, FR-042) |
+
+```bash
+curl http://localhost:8081/actuator/health                      # {"groups":["liveness","readiness"],"status":"UP"}
+curl http://localhost:8081/actuator/metrics/chiflete.requests.busy
+```
+
+- **No se publica**: `compose.yaml` solo publica el 3000. En local se llega al 8081 desde dentro de la red de
+  compose (`docker compose exec backend ...`) o, con `./mvnw spring-boot:run`, desde la propia máquina (FR-043).
+  El `healthcheck` del backend consulta `/actuator/health` en el 8081.
+- **Salud sin detalles** (FR-042): solo `status` y la lista de grupos; `management.endpoint.health.show-details` y
+  `show-components` quedan en `never`, así que pedir detalles (`?details=true`) no cambia nada. Los grupos
+  `liveness` y `readiness` responden `{"status":"UP"}`. Sin índice de Actuator
+  (`management.endpoints.web.discovery.enabled: false`): `/actuator` es `404`.
+- **Es otro contexto web** (Spring Boot lo crea para `management.server.port`): no le llegan los filtros ni el
+  conector de la aplicación. `config/ManagementWebConfig` repite allí lo que `WebConfig` hace para la API: registra
+  `RequestGuardFilter.forOperations()` y admite TRACE en el conector, para que lo responda el filtro. Se
+  enlaza con `META-INF/spring/org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration.imports`
+  y la clase no lleva `@Configuration`: con la anotación, el escaneo de la aplicación la registraría también en
+  el contexto de la API.
+- **`RequestGuardFilter` en este acceso** (`forOperations()`): solo publica esas rutas con GET, HEAD y OPTIONS;
+  el resto, incluidos `/actuator`, `/error`, la API y TRACE sobre rutas no publicadas, es `404` con el cuerpo del
+  contrato, y cualquier otro método sobre salud o métricas, `405`. Con contenido declarado o enviado por
+  partes, la petición sigue su curso **sin él** (`ContentlessRequest`: flujo vacío, sin tipo ni tamaño de
+  contenido) y la respuesta, completa y con su tamaño, se entrega antes de volver al contenedor con
+  `Connection: close` (FR-081). Sin esto, Actuator leía el contenido que Spring MVC le ofrecía (el límite de
+  `nearest-city` respondía `413` a un GET de salud con JSON) y el contenedor esperaba el que no llegaba.
+- **Errores del cliente** (FR-030): una consulta mal formada a las métricas (`?tag=x` sin `nombre:valor`, o una
+  codificación rota como `?tag=%ZZ`) es un `400 {"code":"INVALID_REQUEST"}` sin la ruta, la etiqueta ni el valor,
+  y no se registra como error. Los `@ControllerAdvice` de la aplicación también valen en este contexto, así
+  que `ApiExceptionHandler` traduce una `ResponseStatusException` o `ErrorResponseException` 4xx (la de Actuator)
+  y el `InvalidParameterException` de Tomcat; una de estado 5xx sigue siendo un error propio (`ERROR`,
+  sin detalles). Una etiqueta bien formada que no corresponde a ninguna medida es `404`, como antes.
+- **Puertos distintos**: si `MANAGEMENT_PORT` coincide con el puerto de la API, Spring Boot serviría todo en un
+  solo contexto y los dos modos del filtro se apilarían (todo respondería `404`). `OperationsPortCheck` lo
+  impide al arrancar, con un mensaje que no repite el valor, como un tope de uso no válido. El puerto `0`
+  (aleatorio, el de las pruebas) no se compara.
+- **Pruebas**: el puerto por omisión no sirve para las pruebas, porque varios contextos conviven en una misma
+  ejecución: `src/test/resources/config/application.properties` fija `management.server.port=0` (puerto libre)
+  sin sustituir `application.yaml`. `OperationsAccessTest` abre los dos puertos y comprueba lo anterior con
+  sockets; `OperationsClientErrorsTest`, las consultas mal formadas en los dos accesos y su registro;
+  `OperationsPortCheckTest`, los puertos iguales; `LocalEnvironmentTest` lee `compose.yaml` y
+  `application.yaml`; `RequestGuardFilterTest`, los dos modos del filtro.
 
 ## Observabilidad
 
@@ -313,7 +367,7 @@ se decide:
   combinaciones existen desde el arranque con 0. Una ubicación con los dos proveedores saturados
   cuenta un solo rechazo, el de GeoNames. Ninguna etiqueta lleva datos de la petición.
 - Actuator expone solo `health` y `metrics` (`/actuator/metrics/http.server.requests`,
-  `/actuator/metrics/http.client.requests`).
+  `/actuator/metrics/http.client.requests`), por el acceso de operación, no por el de la API.
 - Los errores HTTP solo llevan `{"code": ...}`; nunca trazas, rutas ni mensajes.
 
 ## Verificado durante la implementación
@@ -388,3 +442,14 @@ Resultado de los puntos verificados en la fase de peticiones no previstas de 005
 | Coerción de números | `MapperFeature.ALLOW_COERCION_OF_SCALARS` existe en Jackson 3.1.7 y desactivada rechaza `"-31.42"` como número. |
 | `OPTIONS` en rutas publicadas | Spring MVC responde `200` con el `Allow` real; los interceptores también se ejecutan para él, así que la comprobación de parámetros solo se aplica a GET y HEAD. |
 | `OPTIONS *` | La responde el contenedor con `200` y `Allow: GET, HEAD, POST, PUT, DELETE, OPTIONS, TRACE`, antes del filtro (comprobado contra el jar, 2026-12-13). |
+
+Resultado de los puntos verificados en la fase del acceso de operación de 005 (2026-12-13):
+
+| Punto | Resultado |
+|-------|-----------|
+| Contexto de gestión | Con `management.server.port` distinto del de la API, Spring Boot crea un contexto hijo con su propio servidor. Los filtros y el conector de la aplicación no le llegan; los `@ControllerAdvice` y el `RequestBodyAdvice` de la aplicación sí le valen. |
+| Contenido declarado en un GET de salud o métricas | Con JSON de 300 MB declarados respondía `413 {"code":"INVALID_REQUEST"}` (comprobado): el `RequestBodyAdvice` de `RequestLimits` actuaba sobre una lectura de Actuator. Con formulario, la petición quedaba esperando (comprobado, 3 s sin respuesta). Causa **probable**, no comprobada línea a línea: las operaciones de Actuator pasan por `OperationHandler.handle(HttpServletRequest, @RequestBody(required=false) Map<String,String>)`; `EmptyBodyCheckingHttpInputMessage` lee el primer byte, lo que bloquea si el tamaño declarado no llega, y Tomcat descarta el contenido no leído antes de dar la respuesta por entregada. Con `ContentlessRequest` y la respuesta entregada entera, el GET responde `200` sin esperar. |
+| Respuesta sin tamaño | Con `flushBuffer` pero sin `ContentCachingResponseWrapper` la respuesta salía por partes y el cierre quedaba retenido: las pruebas que leen la respuesta completa esperaban el contenido. |
+| `/error` en el acceso de operación | Sin el filtro, daba un estado no válido; el filtro lo responde `404`. |
+| Consulta mal formada a las métricas | `?tag=x` (sin `nombre:valor`) lanza una `ResponseStatusException` 400 de Actuator y `?tag=%ZZ`, un `InvalidParameterException` de Tomcat al leer los parámetros. El manejador genérico de `ApiExceptionHandler` los capturaba como `500` con registro `ERROR`; ahora son `400` sin registro de error (`OperationsClientErrorsTest`). Una etiqueta bien formada sin medidas es `404`. |
+| Clase de configuración de gestión | Con la lista `ManagementContextConfiguration.imports` basta una clase sin `@Configuration` con métodos `@Bean`. |
