@@ -137,14 +137,17 @@ research R6). Orden de decisión (FR-080): 404, 405, 415, 413, 400.
     contenido;
   - un recurso de `/_next/static` que existe en el build, con un método no admitido, se dirige además a
     `/`: Next.js responde un `500` con su propia página, así que da el `405` de la página. Todo lo
-    demás de `/_next/` (recursos inexistentes, `/_next/image`, `/_next/data`...) se dirige a la ruta 404:
-    no se publica, y el 404 va antes que el 405. Qué recursos existen se sabe por una lista de los
+    demás de `/_next/` (recursos inexistentes, `/_next/image`, `/_next/data`, `/_next/webpack-hmr`...) se dirige
+    a la ruta 404 **con cualquier método, GET y HEAD incluidos**, sin llegar a Next.js: solo se publica
+    `/_next/static/`. El 404 va antes que el 405. Qué recursos existen se sabe por una lista de los
     archivos de `.next/static` que se recorre una sola vez, la primera vez que hace falta (el directorio de
     trabajo del servidor standalone); la búsqueda es en esa lista, así que lo que envía el cliente
     (`..`, codificaciones) nunca forma una ruta del disco. Si el directorio no se puede leer, nada existe;
   - destino que no empieza por `/` (`*`, que Next.js no sabe interpretar): se dirige a la ruta 404. Un
     destino en forma absoluta (`GET http://host/ruta`), que Next.js redirigiría a la misma URL, se reduce
     a su camino y consulta y sigue las demás reglas;
+  - camino con un segmento `.` o `..`, también codificado (`%2e`): se dirige a `/api/not-found`. Next.js lo
+    normalizaría y la decisión sobre la ruta y la consulta se tomaría sobre otro camino;
   - camino de la API con barra final o con codificación no válida: se dirige a `/api/not-found`;
   - consulta de la API con codificación no válida: se marca con la cabecera interna `x-chiflete-guard`
     y el Route Handler responde `400`. La guarda borra siempre esa cabecera antes de decidir, así que lo
@@ -205,7 +208,8 @@ cabecera que identifique el producto (FR-037).
   Prueba: `browser-protections.spec.ts` (una respuesta de cada clase, con el valor y sin duplicados) y
   `request-guard.test.ts`.
 - **`next.config.ts`**: además, `poweredByHeader: false` (sin `X-Powered-By`) e `images.unoptimized: true`
-  (no se publica la ruta de optimización de imágenes, que no se usa). Las cabeceras `x-nextjs-cache`,
+  (no se publica la ruta de optimización de imágenes, que no se usa: `GET` y `HEAD` a `/_next/image` dan 404 desde
+  la guarda, sin llegar a Next.js y sin escribir su caché en disco). Las cabeceras `x-nextjs-cache`,
   `x-nextjs-prerender`, `x-nextjs-postponed` y `x-nextjs-stale-time` informan del estado de la caché de la
   plataforma, no identifican el producto, y quedan fuera de FR-037.
 - **Única relajación (FR-039)**: `script-src 'unsafe-inline'`. Next.js escribe en el HTML estático scripts
@@ -379,7 +383,9 @@ docker compose up --build                         # http://localhost:3000
 
 En compose (005, US7) el contenedor tiene 512 MB de memoria, 1 procesador y 128 procesos como máximo, sin capacidades, sin
 poder ganar privilegios y con el sistema de archivos en solo lectura: solo `/tmp` es escribible (tmpfs). El servidor standalone
-no necesita ningún otro directorio escribible (`.next/cache` tampoco). Si Next.js o una dependencia pasara a escribir en otra
+no necesita ningún otro directorio escribible: la caché de `.next/cache` solo la crearía el optimizador de imágenes,
+y su ruta (`/_next/image`) no se publica (`images.unoptimized`; la guarda la responde con 404 sin llegar a Next.js), así
+que no hace falta un tmpfs para ella. El de `/tmp` tiene 64 MB. Si Next.js o una dependencia pasara a escribir en otra
 ruta, aparecería como error de escritura en los registros y se añadiría ese temporal en `compose.yaml`, no se quitaría el solo
 lectura.
 
@@ -531,6 +537,9 @@ Resultado de los puntos verificados en la fase de peticiones no previstas de 005
 | Método desconocido en un Route Handler | Next.js responde `400` sin pasar por la ruta. La guarda lo reescribe a `DELETE`, que cada ruta exporta. |
 | Camino con barra final o mal codificado | Next.js lo redirige (`308`) o responde con su propia página de error. La guarda lo dirige a `/api/not-found`. |
 | Consulta con codificación no válida | Next.js la normaliza antes del Route Handler, que ya no puede verla: de ahí la cabecera interna. |
+| Peticiones que rechaza el analizador HTTP de Node | Las que Node corta antes de que la aplicación las vea (por ejemplo, `Content-Length` junto con `Transfer-Encoding`, o un destino como `host:80`) salen como `400` sin cuerpo y **sin las cabeceras de protección**: la guarda no llega a ejecutarse. No hay contenido ni dato de la petición en esa respuesta. |
+| `GET` y `HEAD` a `/_next/image` y a otras rutas de `/_next/` | Next.js atiende el optimizador de imágenes aunque `images.unoptimized` esté activo, y para ello necesita crear `.next/cache`, que el sistema de archivos en solo lectura de la imagen no permite. La guarda dirige a la ruta 404, con cualquier método, todo `/_next/` que no sea `/_next/static/`. |
+| Camino con segmentos de punto | Next.js normaliza el camino después de la guarda, así que la decisión sobre la ruta y la consulta se tomaría sobre otro camino. Un segmento `.` o `..` (también `%2e`) da 404 con `Cache-Control: no-store`. |
 | `GET` de la ruta 404 | Con `cacheComponents` se prerrenderiza si no lee la petición; `await connection()` lo evita. En Vitest `connection()` falla fuera de una petición, así que la prueba de ruta sustituye `next/server`. |
 | Canal de diagnóstico | `instrumentation.ts` se ejecuta en cada runtime; la suscripción solo se hace en `nodejs` y se protege con un símbolo global para no duplicarla al recargar. |
 | `npm run build` | Sin avisos, con `ƒ /api/[[...path]]` en la lista de rutas. |

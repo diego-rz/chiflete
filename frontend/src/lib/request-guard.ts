@@ -20,8 +20,13 @@
  *   que un Route Handler puede atender. Cualquier otro (POST sobre la página incluido, que Next.js
  *   trataría como una posible acción de servidor y leería) pasa a `DELETE`, que cada destino responde con
  *   su 405 o, en una ruta de la API que no se publica, con su 404. Un recurso de `/_next/static` que existe
- *   en el build se dirige además a la página, que da el 405: la respuesta de Next.js sería un 500. Todo
- *   lo demás de `/_next/` no se publica y se dirige a la ruta 404 (el 404 va antes que el 405, FR-080).
+ *   en el build se dirige además a la página, que da el 405: la respuesta de Next.js sería un 500.
+ * - **Rutas internas**. De `/_next/` solo se publica `/_next/static/`. Todo lo demás (el optimizador de
+ *   imágenes, `/_next/data`, el canal de recarga...) se dirige a la ruta 404 con cualquier método, sin llegar a
+ *   Next.js: la ruta de imágenes no se publica (`images.unoptimized`) y atenderla escribiría una caché en disco,
+ *   que el sistema de archivos en solo lectura de la imagen impide. El 404 va antes que el 405 (FR-080).
+ * - **Segmentos de punto**. Un camino con un segmento `.` o `..`, también codificado (`%2e`), se dirige a la
+ *   ruta 404: Next.js lo normalizaría y la decisión sobre la ruta y la consulta se tomaría sobre otro camino.
  * - **Camino de la API**. Con barra final o con codificación no válida, Next.js lo redirigiría o lo
  *   rechazaría por su cuenta: se dirige a la ruta que responde 404 con el cuerpo del contrato.
  * - **Consulta de la API**. Next.js normaliza la consulta antes del Route Handler, así que una con
@@ -87,20 +92,27 @@ export function guard(
 
     if (typeof request.url !== "string") return;
     const url = target(request.url);
-    if (url !== request.url) request.url = url;
     const question = url.indexOf("?");
-    const path = question < 0 ? url : url.slice(0, question);
-    const query = question < 0 ? "" : url.slice(question + 1);
+    const rawPath = question < 0 ? url : url.slice(0, question);
+    const dotted = hasDotSegment(rawPath);
+    const decided = dotted ? UNKNOWN_API_PATH : url;
+    if (decided !== request.url) request.url = decided;
+    const path = dotted ? UNKNOWN_API_PATH : rawPath;
+    const query = dotted || question < 0 ? "" : url.slice(question + 1);
     const isApi = path === "/api" || path.startsWith("/api/");
     if (isApi && response !== undefined) fix(response, API_CACHE_CONTROL);
+    // El método se juzga por el camino pedido, no por la ruta a la que se desvía.
+    const requestedApi = rawPath === "/api" || rawPath.startsWith("/api/");
 
-    if (!(isApi ? API_METHODS : PAGE_METHODS).has(request.method ?? "")) {
+    const internal = path === INTERNAL_ROOT || path.startsWith(`${INTERNAL_ROOT}/`);
+    // Solo `/_next/static/` se publica: lo demás no llega a Next.js con ningún método.
+    if (internal && !path.startsWith(STATIC_RESOURCES)) request.url = UNKNOWN_API_PATH;
+
+    if (!(requestedApi ? API_METHODS : PAGE_METHODS).has(request.method ?? "")) {
       request.method = REJECTED_METHOD;
       // Un recurso de Next.js con un método no admitido responde 500 con la respuesta propia de Next.js:
       // si existe lo responde la página (405) y, si no, una ruta que no se publica (404).
-      if (path === INTERNAL_ROOT || path.startsWith(`${INTERNAL_ROOT}/`)) {
-        request.url = isBuiltResource(path, resources) ? "/" : UNKNOWN_API_PATH;
-      }
+      if (internal) request.url = isBuiltResource(path, resources) ? "/" : UNKNOWN_API_PATH;
     }
     if (!isApi) return;
 
@@ -156,6 +168,14 @@ function target(url: string): string {
   } catch {
     return UNKNOWN_API_PATH;
   }
+}
+
+/** Un segmento del camino es `.` o `..`, escrito tal cual o con `%2e` en mayúsculas o minúsculas. */
+function hasDotSegment(path: string): boolean {
+  return path.split("/").some((segment) => {
+    const plain = segment.replace(/%2e/gi, ".");
+    return plain === "." || plain === "..";
+  });
 }
 
 function isBuiltResource(path: string, resources: StaticResources): boolean {

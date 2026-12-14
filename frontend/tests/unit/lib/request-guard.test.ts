@@ -652,3 +652,123 @@ describe("Cache-Control: no-store en la API (005, US8, FR-071)", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("rutas internas de Next.js que no se publican (005, FR-027, FR-030, FR-080)", () => {
+  /** Los recursos que existen en el build: lo único de /_next/ que se publica es lo de /_next/static. */
+  const built = new Set(["chunks/app.js"]);
+  const exists = (path: string) => built.has(path);
+
+  const NOT_PUBLISHED = [
+    "/_next/image",
+    "/_next/image?url=%2Fa.png&w=64&q=75",
+    "/_next/image/",
+    "/_next/data/BUILD/index.json",
+    "/_next/data/x.json?x=%ZZ",
+    "/_next/webpack-hmr",
+    "/_next/static",
+    "/_next/",
+    "/_next",
+    "/_next/otra/ruta",
+    "/_next/imagen",
+  ];
+
+  it.each(["GET", "HEAD"])(
+    "%s a una ruta de /_next/ que no es de /_next/static va a la ruta que responde 404, sin llegar a Next.js",
+    (method) => {
+      for (const url of NOT_PUBLISHED) {
+        const incoming = request(method, url);
+
+        guard(incoming, exists);
+
+        expect(incoming.url, `${method} ${url}`).toBe(UNKNOWN_API_PATH);
+        expect(incoming.method, `${method} ${url}`).toBe(method);
+      }
+    },
+  );
+
+  it("lo mismo en forma absoluta y con cualquier recurso construido: solo se publica /_next/static", () => {
+    for (const url of ["http://localhost/_next/image?url=%2Fa.png", "http://localhost:3000/_next/data/x.json"]) {
+      const incoming = request("GET", url);
+
+      guard(incoming, () => true);
+
+      expect(incoming.url, url).toBe(UNKNOWN_API_PATH);
+    }
+  });
+
+  it.each(["GET", "HEAD"])("un recurso de /_next/static sigue su camino con %s, exista o no en el build", (method) => {
+    for (const url of ["/_next/static/chunks/app.js", "/_next/static/chunks/nada.js?v=%ZZ"]) {
+      const incoming = request(method, url);
+
+      guard(incoming, exists);
+
+      expect(incoming.url, `${method} ${url}`).toBe(url);
+      expect(incoming.method, `${method} ${url}`).toBe(method);
+    }
+  });
+
+  it("un camino que solo se parece a /_next/ no se toca", () => {
+    for (const url of ["/_nextx/image", "/x/_next/image", "/_next-image"]) {
+      const incoming = request("GET", url);
+
+      guard(incoming, exists);
+
+      expect(incoming.url, url).toBe(url);
+    }
+  });
+});
+
+describe("segmentos de punto en el camino (005, FR-027, FR-079)", () => {
+  const DOTTED = [
+    "/x/../api/cities?query=c%ZZor",
+    "/x/../api/cities/",
+    "/x/./api/cities",
+    "/api/../api/cities?query=c%ZZor",
+    "/api/cities/..",
+    "/api/cities/.",
+    "/x/%2e%2e/api/cities?query=c%ZZor",
+    "/x/%2E%2E/api/cities",
+    "/x/.%2e/api/cities",
+    "/x/%2e./api/cities",
+    "/x/%2e/api/cities",
+    "/../api/cities",
+    "/_next/static/chunks/../../image",
+    "/_next/static/%2e%2e/image",
+    "/./",
+    "/..",
+    "/..?x=1",
+  ];
+
+  it.each(["GET", "HEAD", "POST", "OPTIONS"])(
+    "un camino con segmentos . o .., también codificados, va a la ruta que responde 404, con %s",
+    (method) => {
+      for (const url of DOTTED) {
+        const incoming = request(method, url);
+
+        guard(incoming);
+
+        expect(incoming.url, `${method} ${url}`).toBe(UNKNOWN_API_PATH);
+        expect(incoming.headers[GUARD_HEADER], `${method} ${url}`).toBeUndefined();
+      }
+    },
+  );
+
+  it("la respuesta lleva Cache-Control: no-store, como toda la ruta de la API que responde 404", () => {
+    const calls: [string, string][] = [];
+    const response: GuardedResponse = { setHeader: (name, value) => calls.push([name, value]) };
+
+    guard(request("GET", "/x/../api/cities/"), undefined, response);
+
+    expect(calls.map(([name]) => name.toLowerCase())).toContain("cache-control");
+  });
+
+  it("los puntos que no son un segmento completo no son un segmento de punto", () => {
+    for (const url of ["/a.b/c", "/api/cities?query=a/../b", "/api/.well-known", "/api/c..d", "/x/...", "/x/%2e%2e%2e/y"]) {
+      const incoming = request("GET", url);
+
+      guard(incoming);
+
+      expect(incoming.url, url).not.toBe(UNKNOWN_API_PATH);
+    }
+  });
+});

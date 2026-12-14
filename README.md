@@ -47,8 +47,8 @@ Para desarrollar sin Docker, ver "Construir y ejecutar" en el README de cada com
 
 | Servicio | Memoria | Procesador | Procesos | Temporales |
 |----------|---------|------------|----------|------------|
-| `backend` | 768 MB | 1 | 256 | `/tmp` (tmpfs) |
-| `frontend` | 512 MB | 1 | 128 | `/tmp` (tmpfs) |
+| `backend` | 768 MB | 1 | 256 | `/tmp` (tmpfs, 64 MB) |
+| `frontend` | 512 MB | 1 | 128 | `/tmp` (tmpfs, 64 MB) |
 
 Ambos corren sin capacidades (`cap_drop: [ALL]`), sin poder ganar privilegios (`no-new-privileges`) y con el sistema de
 archivos en solo lectura: `/tmp` es lo único escribible. No se monta ningún volumen.

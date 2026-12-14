@@ -1,3 +1,5 @@
+import { existsSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { OwnServer } from "./own-server";
 import { head, RawConnection, type RawResponse } from "./raw-http";
@@ -13,7 +15,11 @@ test.describe.configure({ mode: "serial" });
 
 let server: OwnServer;
 
+/** Donde el optimizador de imágenes de Next.js crearía su caché: con el sistema de archivos en solo lectura, fallaría. */
+const IMAGE_CACHE = resolve(process.cwd(), ".next/standalone/.next/cache");
+
 test.beforeAll(async () => {
+  rmSync(IMAGE_CACHE, { recursive: true, force: true });
   server = await OwnServer.start();
 });
 
@@ -101,6 +107,47 @@ for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "PRO
     expect(response.status, response.body).toBe(405);
   });
 }
+
+for (const method of ["GET", "HEAD"]) {
+  test(`${method} en una ruta interna de /_next/ que no se publica da 404 sin llegar a Next.js (005, FR-027, FR-030)`, async () => {
+    for (const target of [
+      "/_next/image",
+      "/_next/image?url=%2Ffavicon.ico&w=64&q=75",
+      "/_next/image?url=https%3A%2F%2Fexample.org%2Fa.png&w=64&q=75",
+      "/_next/data/zqm/index.json",
+      "/_next/webpack-hmr",
+      "/_next/",
+      "/_next/otra",
+    ]) {
+      const response = await send(method, target);
+
+      expect(response.status, `${method} ${target}`).toBe(404);
+      expect(response.headers["location"], `${method} ${target}`).toBeUndefined();
+    }
+    // El optimizador de imágenes crea su caché al atender una petición: si no existe, no se llegó a él. Con el
+    // sistema de archivos en solo lectura de la imagen, esa creación falla y deja una línea de error.
+    expect(existsSync(IMAGE_CACHE), "no se creó la caché de imágenes").toBe(false);
+    expect(server.output().filter((line) => /error|unhandledRejection|ENOENT|EROFS/i.test(line))).toEqual([]);
+  });
+}
+
+test("un camino con segmentos de punto da 404 con no-store, también con una consulta mal codificada (005, FR-027, FR-079)", async () => {
+  for (const target of [
+    "/x/../api/cities?query=c%ZZor",
+    "/x/../api/cities/",
+    "/x/%2e%2e/api/cities?query=c%ZZor",
+    "/api/../api/cities",
+    "/x/./api/cities",
+  ]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await send(method, target);
+
+      expect(response.status, `${method} ${target}`).toBe(404);
+      expect(response.headers["cache-control"], `${method} ${target}`).toBe("no-store");
+      expect(response.headers["location"], `${method} ${target}`).toBeUndefined();
+    }
+  }
+});
 
 test("nada de lo anterior se registra como error (005, FR-030)", async () => {
   const errors = server.output().filter((line) => /error|invalid url/i.test(line));

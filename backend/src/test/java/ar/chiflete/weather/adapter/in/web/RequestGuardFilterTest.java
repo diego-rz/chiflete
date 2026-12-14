@@ -117,6 +117,52 @@ class RequestGuardFilterTest {
         assertThat(outcome.response().getContentAsString()).isEqualTo(INVALID_REQUEST);
     }
 
+    @ParameterizedTest(name = "{0} {1} en el acceso de operación: un camino con segmentos de punto, parámetros o barras codificadas es 404 (005, FR-027, FR-042)")
+    @CsvSource(delimiter = '|', textBlock = """
+            GET | /actuator/metrics/../env
+            GET | /actuator/metrics/../health
+            GET | /actuator/metrics/..;/env
+            GET | /actuator/metrics/%2e%2e/env
+            GET | /actuator/metrics/%2E%2E/health
+            GET | /actuator/metrics/.%2e/health
+            GET | /actuator/health/./liveness
+            GET | /actuator/health/..
+            GET | /actuator/metrics/jvm.memory.used/..
+            GET | /actuator/metrics/jvm.memory.used/.
+            GET | /actuator/metrics/a%2Fb
+            GET | /actuator/metrics/a%2fb
+            GET | /actuator/metrics/%2e/jvm.memory.used
+            GET | /actuator/metrics;x=1/jvm.memory.used
+            GET | /actuator/metrics/jvm.memory.used;x=1
+            HEAD | /actuator/health/..;/env
+            OPTIONS | /actuator/metrics/../env
+            POST | /actuator/metrics/../env
+            """)
+    void anAmbiguousPathInTheOperationsAccessIsNotFound(String method, String path) throws Exception {
+        Outcome outcome = run(operations, new MockHttpServletRequest(method, path));
+
+        assertThat(outcome.passed()).isFalse();
+        assertThat(outcome.response().getStatus()).isEqualTo(404);
+        assertThat(outcome.response().getContentAsString()).isEqualTo(INVALID_REQUEST);
+    }
+
+    @ParameterizedTest(name = "GET {0} en el acceso de operación: un punto dentro de un nombre no es un segmento de punto (005, FR-042)")
+    @CsvSource({"/actuator/metrics/jvm.memory.used", "/actuator/metrics/a..b", "/actuator/health/liveness"})
+    void dotsInsideANameAreNotDotSegments(String path) throws Exception {
+        assertThat(run(operations, new MockHttpServletRequest("GET", path)).passed()).isTrue();
+    }
+
+    @ParameterizedTest(name = "GET {0} en el acceso de la API: un camino ambiguo sigue siendo 404 (005, FR-027)")
+    @CsvSource({"/api/v1/cities/..", "/api/v1/x/../cities", "/api/v1/./cities", "/api/v1/cities;x=1",
+            "/api/v1/%2e%2e/v1/cities", "/api/v1/cities%2F", "/api/v1/..;/cities"})
+    void anAmbiguousPathInTheApiAccessIsNotFound(String path) throws Exception {
+        Outcome outcome = run(new MockHttpServletRequest("GET", path));
+
+        assertThat(outcome.passed()).isFalse();
+        assertThat(outcome.response().getStatus()).isEqualTo(404);
+        assertThat(outcome.response().getHeader("Cache-Control")).isEqualTo("no-store");
+    }
+
     @ParameterizedTest(name = "{0} {1} en el acceso de operación: 404 con cualquier método (005, FR-027, FR-042)")
     @CsvSource({
             "GET,/actuator", "GET,/actuator/", "GET,/actuator/env", "GET,/actuator/info", "GET,/actuator/healthy",

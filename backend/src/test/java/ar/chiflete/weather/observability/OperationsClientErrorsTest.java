@@ -65,6 +65,23 @@ class OperationsClientErrorsTest {
         assertThat(output.getAll()).doesNotContain("\"level\":\"ERROR\"").doesNotContain("Zqxwv");
     }
 
+    @ParameterizedTest(name = "GET {0} en el acceso de operación: 404 con el cuerpo del contrato, no el de otra operación (005, FR-027, FR-042)")
+    @ValueSource(strings = {
+            "/actuator/metrics/../health",
+            "/actuator/metrics/%2e%2e/health",
+            "/actuator/metrics/%2E%2E/health",
+            "/actuator/metrics/..;/health",
+            "/actuator/health/./liveness",
+            "/actuator/health;x=1",
+            "/actuator/metrics/jvm.memory.used/.."})
+    void anAmbiguousPathIsNotFoundInTheOperationsAccess(String target, CapturedOutput output) {
+        Response response = get(operationsPort, target);
+
+        assertThat(response.status()).as("respuesta: %s", response.body()).isEqualTo(404);
+        assertThat(response.body()).isEqualTo("{\"code\":\"INVALID_REQUEST\"}");
+        assertThat(output.getAll()).doesNotContain("\"level\":\"ERROR\"");
+    }
+
     @Test
     @DisplayName("Una consulta bien formada a las métricas sigue respondiendo 200 (005, FR-040)")
     void aWellFormedQueryStillWorks() {

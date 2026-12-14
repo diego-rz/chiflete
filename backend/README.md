@@ -307,7 +307,9 @@ se decide:
 
 - **Rutas y métodos publicados**: `RequestGuardFilter` toma las rutas de las constantes `PATH_*` que genera
   el contrato, y las compara tal como llegan, sin normalizar: una variante (barra final, `;x=1`, codificada)
-  no es la ruta publicada. HEAD acompaña a GET; OPTIONS lo responde Spring MVC con `200` y el `Allow`
+  no es la ruta publicada. Un camino con parámetros de ruta (`;`), una barra o un punto codificados (`%2f`, `%2e`) o
+  un segmento `.` o `..` es `404` en los dos accesos antes de comparar, también bajo `/actuator/health` y
+  `/actuator/metrics` en el de operación. HEAD acompaña a GET; OPTIONS lo responde Spring MVC con `200` y el `Allow`
   real (`GET,HEAD,OPTIONS`, o `POST,OPTIONS` en `nearest-city`); cualquier otro método registrado
   (`PUT`, `PATCH`, `DELETE`, `TRACE`, `PROPFIND`…) es `405`, también el que Tomcat acepta sin que Spring
   lo conozca. Salud y métricas ya no se sirven en este acceso: son `404` como cualquier otra ruta que no es
@@ -341,8 +343,8 @@ se decide:
   rechazo entrega la respuesta antes de volver al contenedor (`ContentRejection`), con `Connection: close`
   si la petición traía contenido. Tomcat descarta lo que el cliente ofrezca sin acumularlo. Salud y métricas
   tampoco lo aceptan: su acceso lo oculta ([Acceso de operación](#acceso-de-operación-005)).
-- **Dominio**: `CitySearchQuery` comprueba `0 ≤ offset ≤ 99` **antes** de sumar `offset + limit`: con
-  `Integer.MAX_VALUE` la suma desbordaría y parecería válida. `offset=99&limit=1` es válido.
+- **Dominio**: `CitySearchQuery` acota la posición de inicio (`0 ≤ offset ≤ 99`) antes de sumarla a la cantidad
+  (`offset + limit`). `offset=99&limit=1` es válido.
 - **Configuración** (`application.yaml`): las propiedades de error son `spring.web.error.*` (Spring Boot 4;
   `include-path: never`); sin recursos estáticos (`spring.web.resources.add-mappings: false`); un texto no
   vale como número en el contenido de la ubicación (`spring.jackson.mapper.allow-coercion-of-scalars: false`);

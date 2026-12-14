@@ -32,9 +32,10 @@ services:
     security_opt:
       - no-new-privileges:true
     read_only: true
-    # Tomcat escribe sus temporales en /tmp; no hace falta ningún otro directorio escribible.
+    # Tomcat escribe sus temporales en /tmp; no hace falta ningún otro directorio escribible. El tmpfs ocupa
+    # memoria del contenedor, así que tiene un tamaño propio y acotado.
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
     # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp. La salud se sirve en el
     # acceso de operación, el 8081, que no se publica (005, FR-040, FR-043).
     healthcheck:
@@ -62,8 +63,9 @@ services:
     security_opt:
       - no-new-privileges:true
     read_only: true
+    # Mismo tamaño acotado que en el backend (el tmpfs ocupa memoria).
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
     # La imagen solo trae node: la comprobación pide un camino de /api/ con codificación no válida y exige 404.
     # Con la versión fijada de Next.js ese 404 solo lo responde la guarda de peticiones (ADR 0006, research R6),
     # así que el contenedor queda `healthy` únicamente si el servidor atiende y la guarda actúa. Si Node dejara de

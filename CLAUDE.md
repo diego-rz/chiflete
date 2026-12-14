@@ -143,7 +143,7 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   Toda respuesta de `/api/*` lleva `Cache-Control: no-store` (`RequestGuardFilter` y la guarda del
   frontend), para que ese plazo sea el único. El registro lleva `saved` y la métrica
   `chiflete.responses` (`data`, `source`) cuenta lo atendido de cada origen.
-  Sin caché, cada petición no guardada hace una sola llamada al proveedor
+  Sin una respuesta guardada vigente, cada petición hace una sola llamada al proveedor
   (1 s de conexión + 3 s de lectura), por debajo del límite de 5 s del frontend. La excepción es
   `POST /api/v1/nearest-city` (ver `docs/adr/0002-geocodificacion-inversa-geonames.md`): GeoNames
   y luego Open-Meteo `/v1/get`, con clientes propios de 1,5 s de conexión y 2 s de lectura cada
@@ -216,7 +216,7 @@ navegador → frontend Next.js (:3000, Route Handlers /api/*) → backend Spring
   rutas que no lo aceptan, y toda ruta, método o consulta no previstos (FR-023 a FR-028, FR-079 a FR-081),
   tienen su propia sección en los README: en el backend `RequestGuardFilter`, `QueryParameters` y
   `ApiErrorController`; en el frontend la guarda `src/lib/request-guard.ts` (instrumentation, canal
-  `http.server.request.start`) y la ruta `src/app/api/[[...path]]`.
+  `http.server.request.start`) y la ruta `src/app/api/[[...path]]`. De `/_next/` solo se publica `/_next/static/`: lo demás (también `/_next/image`, con GET y HEAD) y todo camino con segmentos `.` o `..` van a la ruta 404 sin llegar a Next.js, porque el sistema de archivos en solo lectura impide su caché en disco.
 
 ## Pruebas
 

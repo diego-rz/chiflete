@@ -17,7 +17,7 @@ public record CitySearchQuery(String text, int offset, int limit) {
         if (text.length() < MIN_LENGTH || text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("query length out of range");
         }
-        // La posición de inicio se acota antes de sumarla: con valores enormes la suma desbordaría.
+        // La posición de inicio se acota antes de sumarla a la cantidad.
         if (offset < 0 || offset >= SearchPage.PROVIDER_MAX_RESULTS) {
             throw new IllegalArgumentException("offset out of range");
         }

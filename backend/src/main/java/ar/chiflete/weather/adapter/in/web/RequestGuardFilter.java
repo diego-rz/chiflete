@@ -1,6 +1,7 @@
 package ar.chiflete.weather.adapter.in.web;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -140,6 +141,9 @@ public class RequestGuardFilter extends OncePerRequestFilter {
 
     /** La ruta publicada que corresponde a la petición, o nulo si no es de las que publica este acceso. */
     private Route routeOf(String path) {
+        if (isAmbiguous(path)) {
+            return null;
+        }
         Route route = routes.get(path);
         if (route != null) {
             return route;
@@ -150,6 +154,27 @@ public class RequestGuardFilter extends OncePerRequestFilter {
             }
         }
         return null;
+    }
+
+    /**
+     * El camino pide algo que el contenedor resolvería a otra ruta: parámetros de ruta ({@code ;}), una barra o un
+     * punto codificados ({@code %2f}, {@code %2e}) o un segmento {@code .} o {@code ..}. Se compara la ruta tal
+     * como llega, así que una de estas formas no es la publicada: es un 404 (005, FR-027).
+     */
+    private static boolean isAmbiguous(String path) {
+        if (path.indexOf(';') >= 0) {
+            return true;
+        }
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.contains("%2e") || lower.contains("%2f")) {
+            return true;
+        }
+        for (String segment : path.split("/", -1)) {
+            if (segment.equals(".") || segment.equals("..")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void reject(HttpServletRequest request, HttpServletResponse response, HttpStatus status,
