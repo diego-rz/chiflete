@@ -32,6 +32,17 @@
   }
 }
 
+/*
+ * Escena neutral (003, FR-018; 005, US4, FR-031): cielo y suelo del color de fondo del tema. Es una clase
+ * y no un `style` porque el HTML del servidor no puede llevar estilos en línea (`style-src 'self'`).
+ * Las escenas con condición fijan su paleta desde JavaScript, que la política no restringe.
+ */
+.scene-neutral {
+  --sky-from: var(--background);
+  --sky-to: var(--background);
+  --ground: var(--background);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

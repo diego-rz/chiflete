@@ -1,19 +1,22 @@
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { LoadingIcon, MoreIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
+import type { FailureKind } from "@/lib/api-error";
 
 interface Props {
   onClick: () => void;
   loading: boolean;
-  /** La última carga falló: se muestra "Error interno" y el botón sigue disponible (FR-009a). */
+  /** La última carga falló: se muestra el error y el botón sigue disponible (FR-009a). */
   failed: boolean;
+  /** Si el fallo fue por saturación, el aviso es el de servicio saturado (005, FR-014). */
+  failureKind?: FailureKind;
 }
 
 /** Botón "Ver más resultados" (FR-009). */
-export function LoadMoreButton({ onClick, loading, failed }: Props) {
+export function LoadMoreButton({ onClick, loading, failed, failureKind }: Props) {
   return (
     <div className="flex flex-col gap-2 p-2">
-      {failed && <ErrorMessage className="px-2" />}
+      {failed && <ErrorMessage kind={failureKind} className="px-2" />}
       <button
         type="button"
         onClick={onClick}

@@ -15,11 +15,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import ar.chiflete.weather.application.port.out.ProviderQuotaExhaustedException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.UserLocation;
@@ -74,7 +76,6 @@ class GeoNamesNearbyPlaceFinderTest {
 
     @ParameterizedTest(name = "{0} con HTTP {1} → providerStatus {2}")
     @CsvSource({
-            "error-daily-limit.json, 200, 18",
             "error-radius.json, 200, 24",
             "error-invalid-user.json, 401, 10"})
     void statusErrorsAreProviderFailuresWhateverTheHttpStatus(String fixture, int http, int code) {
@@ -86,6 +87,62 @@ class GeoNamesNearbyPlaceFinderTest {
         assertThatThrownBy(() -> finder.nearest(new UserLocation(-31.42, -64.18)))
                 .isInstanceOfSatisfying(ProviderUnavailableException.class,
                         e -> assertThat(e.providerStatus()).hasValue(code));
+    }
+
+    @ParameterizedTest(name = "{0}: código {2}")
+    @CsvSource({
+            "error-daily-limit.json, 200, 18",
+            "error-hourly-limit.json, 200, 19",
+            "error-weekly-limit.json, 200, 20"})
+    void exhaustedQuotaCodesAreReportedAsSuchWhateverTheHttpStatus(String fixture, int http, int code) {
+        server.expect(requestTo(nearbyUrl("-31.42", "-64.18")))
+                .andRespond(withStatus(HttpStatusCode.valueOf(http))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Fixtures.read(fixture)));
+
+        assertThatThrownBy(() -> finder.nearest(new UserLocation(-31.42, -64.18)))
+                .isExactlyInstanceOf(ProviderQuotaExhaustedException.class)
+                .satisfies(thrown -> {
+                    ProviderQuotaExhaustedException e = (ProviderQuotaExhaustedException) thrown;
+                    // GeoNames no informa un cupo por minuto: siempre la pausa de 15 minutos (FR-005).
+                    assertThat(e.perMinute()).isFalse();
+                    // El texto del proveedor ("demo", los créditos) no sale de la excepción (FR-053).
+                    assertThat(e.getMessage()).isNull();
+                    assertThat(e.getCause()).isNull();
+                    assertThat(e.toString()).doesNotContain("demo").doesNotContain("credits");
+                });
+    }
+
+    @Test
+    void exhaustedQuotaCodeWithAnHttpErrorIsStillReportedAsSuch() {
+        server.expect(requestTo(nearbyUrl("-31.42", "-64.18")))
+                .andRespond(withStatus(HttpStatusCode.valueOf(401))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Fixtures.read("error-hourly-limit.json")));
+
+        assertThatThrownBy(() -> finder.nearest(new UserLocation(-31.42, -64.18)))
+                .isInstanceOf(ProviderQuotaExhaustedException.class);
+    }
+
+    @Test
+    void anHttp429WithoutAStatusObjectIsAProviderFailure() {
+        // Solo los códigos 18, 19 y 20 del objeto status informan cupo agotado.
+        server.expect(requestTo(nearbyUrl("-31.42", "-64.18")))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":true,\"reason\":\"Too many concurrent requests.\"}"));
+
+        assertThatThrownBy(() -> finder.nearest(new UserLocation(-31.42, -64.18)))
+                .isExactlyInstanceOf(ProviderUnavailableException.class);
+    }
+
+    @Test
+    void isConfiguredOnlyWithAUsername() {
+        RestClient client = RestClient.builder().baseUrl(BASE).build();
+
+        assertThat(finder.isConfigured()).isTrue();
+        assertThat(new GeoNamesNearbyPlaceFinder(client, "").isConfigured()).isFalse();
+        assertThat(new GeoNamesNearbyPlaceFinder(client, "  ").isConfigured()).isFalse();
+        assertThat(new GeoNamesNearbyPlaceFinder(client, null).isConfigured()).isFalse();
     }
 
     @Test

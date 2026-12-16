@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 import { expectMobileFriendly } from "./mobile";
 
 test.beforeEach(async ({ page }) => {

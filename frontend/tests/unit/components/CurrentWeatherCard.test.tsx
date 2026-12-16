@@ -107,3 +107,29 @@ describe("CurrentWeatherCard", () => {
     expect(screen.queryByText(/de tu ubicación/)).toBeNull();
   });
 });
+
+describe("CurrentWeatherCard con el servicio saturado (005, FR-014, FR-015, FR-018)", () => {
+  const BUSY = "El servicio está saturado. Inténtalo de nuevo más tarde.";
+
+  it("con errorKind busy muestra el aviso en lugar de Error interno y Actualizar sigue disponible", () => {
+    const onRefresh = vi.fn();
+    render(<CurrentWeatherCard city={cordoba} status="error" errorKind="busy" onRefresh={onRefresh} />);
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(BUSY);
+    expect(screen.queryByText(t("error.internal"))).toBeNull();
+    expect(screen.queryByText(t("weather.temperature"))).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("weather.refresh") }));
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("con errorKind failure, o sin él, muestra Error interno", () => {
+    const { rerender } = render(
+      <CurrentWeatherCard city={cordoba} status="error" errorKind="failure" onRefresh={() => undefined} />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+
+    rerender(<CurrentWeatherCard city={cordoba} status="error" onRefresh={() => undefined} />);
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+  });
+});

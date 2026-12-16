@@ -58,6 +58,21 @@ const cities = [
   { id: 3841956, name: "Paraná", province: "Provincia de Entre Ríos", country: "Argentina", latitude: -31.73197, longitude: -60.5238 },
   { id: 3839307, name: "Resistencia", province: "Provincia del Chaco", country: "Argentina", latitude: -27.46056, longitude: -58.98389 },
   { id: 3433955, name: "Formosa", province: "Provincia de Formosa", country: "Argentina", latitude: -26.17753, longitude: -58.17814 },
+  // 005: saturación (service-busy.spec.ts). Ninguna la usa otra prueba y ninguna empieza por "San" ni
+  // "Cor". Seis ciudades que empiezan por "Villa": la segunda tanda de esa búsqueda responde 503
+  // SERVICE_BUSY (1 + 5 resultados, así que hay "Ver más resultados").
+  { id: 3832234, name: "Villa Carlos Paz", province: "Provincia de Córdoba", country: "Argentina", latitude: -31.42413, longitude: -64.49778 },
+  { id: 3832206, name: "Villa María", province: "Provincia de Córdoba", country: "Argentina", latitude: -32.4075, longitude: -63.24 },
+  { id: 3832159, name: "Villa Mercedes", province: "Provincia de San Luis", country: "Argentina", latitude: -33.675, longitude: -65.4578 },
+  { id: 3832161, name: "Villa Gesell", province: "Provincia de Buenos Aires", country: "Argentina", latitude: -37.2639, longitude: -56.973 },
+  { id: 3832197, name: "Villa Allende", province: "Provincia de Córdoba", country: "Argentina", latitude: -31.2953, longitude: -64.2956 },
+  { id: 3832205, name: "Villa Dolores", province: "Provincia de Córdoba", country: "Argentina", latitude: -31.9453, longitude: -65.1892 },
+  // Rawson: el clima actual y el pronóstico responden 503 SERVICE_BUSY.
+  { id: 3839637, name: "Rawson", province: "Provincia del Chubut", country: "Argentina", latitude: -43.30016, longitude: -65.10228 },
+  // Puerto Madryn: solo el pronóstico responde 503 SERVICE_BUSY.
+  { id: 3840300, name: "Puerto Madryn", province: "Provincia del Chubut", country: "Argentina", latitude: -42.76921, longitude: -65.03851 },
+  // Zapala: el clima actual tarda, y el backend simulado anota si el cliente abandona.
+  { id: 3832899, name: "Zapala", province: "Provincia del Neuquén", country: "Argentina", latitude: -38.89905, longitude: -70.05437 },
   // Nombres largos para comprobar que se ajustan a 320 px sin scroll horizontal.
   {
     id: 2644418,
@@ -151,6 +166,45 @@ const weatherByCityId = new Map<number, CurrentWeather>([
 /** 004: ciudades cuyo clima actual o cuyo pronóstico responden 502 (quickstart §2). */
 const currentWeatherDown = new Set([3839307, 3433955]);
 const dailyForecastDown = new Set([3841956, 3433955]);
+
+/**
+ * 005 (service-busy.spec.ts): el backend real responde 503 SERVICE_BUSY cuando un proveedor está
+ * saturado (FR-009). Rawson: clima actual y pronóstico. Puerto Madryn: solo el pronóstico.
+ */
+const serviceBusy = { code: "SERVICE_BUSY" } satisfies ErrorBody;
+const currentWeatherBusy = new Set([3839637]);
+const dailyForecastBusy = new Set([3839637, 3840300]);
+/** Ciudades cuyo clima actual tarda en responder, para comprobar que el cliente cancela (FR-011). */
+const currentWeatherSlow = new Set([3832899]);
+weatherByCityId.set(3840300, conditionWeather("CLEAR", true));
+
+/**
+ * Lo que recibió este backend simulado, para las pruebas que miran lo que NO debe pasar (FR-016) o
+ * lo que debe cortarse (FR-011). Se consulta con `GET /__stats`. Las claves llevan el método, la
+ * ruta y la consulta, o la ubicación del cuerpo en `POST /api/v1/nearest-city`; las pruebas usan
+ * ciudades y textos que ninguna otra usa, así que sus cuentas no se mezclan aunque corran en paralelo.
+ */
+const received = new Map<string, number>();
+/** Peticiones lentas que el cliente cortó antes de que se respondieran. */
+const cancelled = new Map<string, number>();
+/** Cuánto aguanta una respuesta lenta sin que el cliente la corte (más que los 5 s del proxy). */
+const SLOW_RESPONSE_MS = 8000;
+
+function record(key: string): void {
+  received.set(key, (received.get(key) ?? 0) + 1);
+}
+
+/**
+ * Responde 200 pasado `SLOW_RESPONSE_MS`, salvo que el cliente corte antes: entonces lo anota en
+ * `cancelled`. El corte llega cuando el proxy aborta su llamada, que cierra la conexión.
+ */
+function respondSlowly(res: ServerResponse, key: string, body: unknown): void {
+  const timer = setTimeout(() => json(res, 200, body), SLOW_RESPONSE_MS);
+  res.on("close", () => {
+    clearTimeout(timer);
+    if (!res.writableEnded) cancelled.set(key, (cancelled.get(key) ?? 0) + 1);
+  });
+}
 
 /** Días con fechas consecutivas desde `first`; cada día añade sus datos a la fecha. */
 function days(first: string, values: Omit<ForecastDay, "date">[]): ForecastDay[] {
@@ -304,6 +358,11 @@ const nearestByLocation: { location: UserLocation; status: number; body: Nearest
   { location: { latitude: 0, longitude: 0 }, status: 502, body: providerDown },
 ];
 
+// 005: un proveedor saturado responde 503 SERVICE_BUSY (service-busy.spec.ts). Dos ubicaciones,
+// para que dos pruebas en paralelo no mezclen sus cuentas.
+nearestByLocation.push({ location: { latitude: 15.5, longitude: 20.5 }, status: 503, body: serviceBusy });
+nearestByLocation.push({ location: { latitude: 15.6, longitude: 20.6 }, status: 503, body: serviceBusy });
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   let text = "";
   for await (const chunk of req) text += String(chunk);
@@ -317,6 +376,7 @@ async function nearestCity(req: IncomingMessage, res: ServerResponse): Promise<v
   } catch {
     return json(res, 400, { code: "INVALID_REQUEST" } satisfies ErrorBody);
   }
+  record(`POST /api/v1/nearest-city ${location.latitude},${location.longitude}`);
   const match = nearestByLocation.find(
     (entry) => entry.location.latitude === location.latitude && entry.location.longitude === location.longitude,
   );
@@ -345,11 +405,23 @@ createServer((req, res) => {
   if (url.pathname === "/health") {
     return json(res, 200, { status: "UP" });
   }
+  if (url.pathname === "/__stats") {
+    return json(res, 200, { received: Object.fromEntries(received), cancelled: Object.fromEntries(cancelled) });
+  }
+  if (url.pathname.startsWith("/api/v1/")) record(`${req.method} ${url.pathname}${url.search}`);
   if (url.pathname === "/api/v1/cities") {
-    if (normalize(params.get("query") ?? "").trim().startsWith("error")) {
+    const query = normalize(params.get("query") ?? "").trim();
+    const offset = Number(params.get("offset") ?? 0);
+    if (query.startsWith("error")) {
       return json(res, 502, providerDown);
     }
-    const page = search(params.get("query") ?? "", Number(params.get("offset") ?? 0), Number(params.get("limit") ?? 5));
+    // 005: "saturad..." (la búsqueda), "vill..." desde la segunda tanda y "lent..." (la respuesta tarda).
+    // Cada prueba usa su propio texto ("saturado", "saturada"; "villa", "vill"), porque cuentan lo recibido.
+    if (query.startsWith("saturad") || (query.startsWith("vill") && offset >= 5)) return json(res, 503, serviceBusy);
+    if (query.startsWith("lent")) {
+      return respondSlowly(res, `GET ${url.pathname}${url.search}`, { items: [], hasMore: false } satisfies CitySearchPage);
+    }
+    const page = search(params.get("query") ?? "", offset, Number(params.get("limit") ?? 5));
     return json(res, 200, page);
   }
   if (url.pathname === "/api/v1/nearest-city" && req.method === "POST") {
@@ -359,11 +431,16 @@ createServer((req, res) => {
   if (url.pathname === "/api/v1/current-weather") {
     const city = cityAt(params);
     if (city !== undefined && currentWeatherDown.has(city.id)) return json(res, 502, providerDown);
+    if (city !== undefined && currentWeatherBusy.has(city.id)) return json(res, 503, serviceBusy);
+    if (city !== undefined && currentWeatherSlow.has(city.id)) {
+      return respondSlowly(res, `GET ${url.pathname}${url.search}`, defaultWeather);
+    }
     return json(res, 200, (city && weatherByCityId.get(city.id)) ?? defaultWeather);
   }
   if (url.pathname === "/api/v1/daily-forecast") {
     const city = cityAt(params);
     if (city !== undefined && dailyForecastDown.has(city.id)) return json(res, 502, providerDown);
+    if (city !== undefined && dailyForecastBusy.has(city.id)) return json(res, 503, serviceBusy);
     return json(res, 200, (city && forecastByCityId.get(city.id)) ?? defaultForecast);
   }
   return json(res, 400, { code: "INVALID_REQUEST" });

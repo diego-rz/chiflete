@@ -165,15 +165,15 @@ export function dim(palette: ScenePalette): ScenePalette {
 }
 
 /**
- * Variables CSS de la escena. La neutral apunta al fondo del tema y hereda su `--ink`, así sigue
- * la preferencia del sistema sin JavaScript (FR-018); con condición, la paleta no depende del tema.
+ * Variables CSS de la escena con condición; la paleta no depende del tema. La neutral no lleva ninguna: su
+ * clase `scene-neutral` (`globals.css`) apunta al fondo del tema y hereda su `--ink`, así sigue la
+ * preferencia del sistema sin JavaScript (FR-018) y el HTML del servidor no lleva `style`, que la política
+ * de recursos no admite (005, US4, FR-031, FR-039).
  */
 export type SceneVariables = Record<`--${string}`, string>;
 
-export function sceneVariables(variant: ConditionVariant, stale: boolean): SceneVariables {
-  if (variant.kind === "neutral") {
-    return { "--sky-from": "var(--background)", "--sky-to": "var(--background)", "--ground": "var(--background)" };
-  }
+export function sceneVariables(variant: ConditionVariant, stale: boolean): SceneVariables | undefined {
+  if (variant.kind === "neutral") return undefined;
   const base = palettes[variant.condition][variant.daylight];
   const palette = stale ? dim(base) : base;
   return { "--sky-from": palette.skyFrom, "--sky-to": palette.skyTo, "--ground": palette.ground, "--ink": palette.ink };

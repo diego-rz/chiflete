@@ -15,7 +15,9 @@ import ar.chiflete.weather.adapter.out.geonames.GeoNamesNearbyPlaceFinder;
 import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.out.CityCatalog;
 import ar.chiflete.weather.application.port.out.NearbyPlaceFinder;
+import ar.chiflete.weather.application.port.out.UsageMetrics;
 import ar.chiflete.weather.application.service.FindNearestCityService;
+import ar.chiflete.weather.application.service.ProviderGate;
 
 /**
  * Geocodificación inversa de la funcionalidad 002 (ADR 0002). El endpoint nearest-city hace dos
@@ -57,7 +59,8 @@ public class GeoNamesConfig {
     }
 
     @Bean
-    FindNearestCity findNearestCity(NearbyPlaceFinder nearbyPlaceFinder, CityCatalog cityCatalog) {
-        return new FindNearestCityService(nearbyPlaceFinder, cityCatalog);
+    FindNearestCity findNearestCity(NearbyPlaceFinder nearbyPlaceFinder, CityCatalog cityCatalog, ProviderGate gate,
+            UsageMetrics metrics) {
+        return new FindNearestCityService(nearbyPlaceFinder, cityCatalog, gate, metrics);
     }
 }

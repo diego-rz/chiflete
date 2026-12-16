@@ -52,3 +52,36 @@ describe("CityResultList", () => {
     expect(screen.queryByRole("button", { name: t("search.loadMore") })).toBeNull();
   });
 });
+
+describe("CityResultList con el servicio saturado (005, FR-014, FR-015)", () => {
+  it("conserva la lista y avisa de la saturación debajo, con Ver más resultados disponible", () => {
+    render(
+      <CityResultList
+        items={[cordoba, sanJuan]}
+        onSelect={() => undefined}
+        hasMore={true}
+        onLoadMore={() => undefined}
+        loadMoreFailed={true}
+        loadMoreFailureKind="busy"
+      />,
+    );
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByRole("alert").textContent).toBe("El servicio está saturado. Inténtalo de nuevo más tarde.");
+    expect(screen.getByRole("button", { name: t("search.loadMore") })).toBeTruthy();
+  });
+
+  it("sin loadMoreFailureKind, el fallo de Ver más resultados sigue siendo Error interno", () => {
+    render(
+      <CityResultList
+        items={[cordoba]}
+        onSelect={() => undefined}
+        hasMore={true}
+        onLoadMore={() => undefined}
+        loadMoreFailed={true}
+      />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+  });
+});

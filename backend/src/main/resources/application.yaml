@@ -10,34 +10,71 @@ spring:
   jackson:
     # Los datos ausentes se omiten de la respuesta, nunca se envían como null (FR-018, contrato).
     default-property-inclusion: non_null
+    mapper:
+      # Un texto no vale como número en el contenido de la ubicación (005, FR-025).
+      allow-coercion-of-scalars: false
   http:
     clients:
       # Una sola llamada al proveedor por petición: como mucho ~4 s, antes del límite de 5 s del
       # frontend (FR-022a, research R5).
       connect-timeout: 1s
       read-timeout: 3s
-
-server:
-  error:
-    # Las respuestas de error no revelan detalles internos (Principio IV, FR-023).
-    include-stacktrace: never
-    include-message: never
-    include-exception: false
-    include-binding-errors: never
-    include-path: never
+  web:
+    resources:
+      # No se publica ningún recurso estático: toda ruta que no es de la API es un 404 (005, FR-027).
+      add-mappings: false
+    error:
+      # Las respuestas de error no revelan detalles internos (Principio IV, FR-023). En Spring Boot 4
+      # estas propiedades son spring.web.error.*.
+      include-stacktrace: never
+      include-message: never
+      include-exception: false
+      include-binding-errors: never
+      include-path: never
 
 logging:
   structured:
     format:
       console: ecs
+  level:
+    # El aviso de ruta no encontrada del servlet repite la ruta pedida (005, FR-030, FR-053).
+    org.springframework.web.servlet.PageNotFound: "OFF"
+    # Por privacidad, lo que envía el cliente no se registra (005, FR-053, Principio V). El procesador HTTP del
+    # conector escribe en INFO y DEBUG la línea de cabecera recibida que no pudo analizar, y el analizador de
+    # cookies, la cabecera Cookie recibida. Con ERROR ambos quedan sin INFO ni DEBUG y conservan sus errores.
+    org.apache.coyote.http11.Http11Processor: "ERROR"
+    org.apache.tomcat.util.http.parser.Cookie: "ERROR"
 
 management:
+  server:
+    # Salud y métricas se sirven por un acceso distinto del de la API, que no sale de la red interna
+    # (005, FR-040, FR-043, research R11).
+    port: ${MANAGEMENT_PORT:8081}
   endpoints:
     web:
       exposure:
         include: health,metrics
+      # Sin el índice de Actuator, que lista lo que se publica (005, FR-042, FR-027).
+      discovery:
+        enabled: false
+  endpoint:
+    health:
+      # La salud responde solo el estado, sin componentes ni detalles, se pidan como se pidan (005, FR-042).
+      show-details: never
+      show-components: never
 
 chiflete:
+  # Topes de uso de los proveedores (005, ADR 0005): el 80 % del cupo de cada uno. GeoNames se mide en
+  # créditos y cada identificación cuesta 3 (800 créditos son 266 identificaciones por hora). Un valor
+  # que no sea un entero positivo, también vacío, impide arrancar.
+  limits:
+    open-meteo:
+      per-minute: ${OPEN_METEO_LIMIT_PER_MINUTE:480}
+      per-hour: ${OPEN_METEO_LIMIT_PER_HOUR:4000}
+      per-day: ${OPEN_METEO_LIMIT_PER_DAY:8000}
+    geonames:
+      per-hour: ${GEONAMES_LIMIT_PER_HOUR:800}
+      per-day: ${GEONAMES_LIMIT_PER_DAY:8000}
   open-meteo:
     geocoding-url: ${OPEN_METEO_GEOCODING_URL:https://geocoding-api.open-meteo.com}
     forecast-url: ${OPEN_METEO_FORECAST_URL:https://api.open-meteo.com}

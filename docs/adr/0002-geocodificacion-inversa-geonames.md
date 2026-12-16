@@ -6,6 +6,8 @@
 - **Fuentes**: [plan.md](../../specs/002-user-location/plan.md) y
   [research.md](../../specs/002-user-location/research.md) (R1–R5)
 - **Relacionado**: [ADR 0001](./0001-arquitectura-inicial.md) (arquitectura inicial)
+- **Ampliado por**: [ADR 0005](./0005-uso-acotado-de-proveedores.md) (tope propio sobre el cupo de
+  GeoNames, pausa si el proveedor lo da por agotado y respuesta `SERVICE_BUSY`, funcionalidad 005)
 
 ## Contexto
 
@@ -126,9 +128,15 @@ C4Component
 
 ## Consecuencias
 
-- **Cupo compartido**: 1 000 peticiones por hora y 10 000 por día para toda la aplicación. Si se
-  agota, "Usar mi ubicación" muestra "Error interno" hasta que se renueve; el log registra el
-  código de GeoNames (`providerStatus` 18 o 19) para distinguirlo de una credencial inválida (10).
+- **Cupo compartido, medido en créditos** (FR-058 de 005): el servicio gratuito de GeoNames da 1 000
+  créditos por hora y 10 000 por día para toda la aplicación, y cada identificación de ciudad
+  (`findNearbyPlaceName`) cuesta 3. Equivalen a **333 identificaciones por hora y 3 333 por día**. Desde
+  005 el backend se limita al 80 % del cupo: **800 créditos por hora (266 identificaciones) y 8 000 por
+  día (2 666)**, configurables. Si GeoNames informa el cupo agotado (códigos 18, 19 o 20 de `status`),
+  el backend deja de llamarlo 15 minutos y "Usar mi ubicación" responde `503 SERVICE_BUSY`, igual que
+  cuando alcanza su propio tope ([ADR 0005](./0005-uso-acotado-de-proveedores.md)). El log registra
+  `SERVICE_BUSY` con el proveedor y el motivo; la credencial inválida (10) sigue registrando
+  `providerStatus`.
 - **Sin garantía de disponibilidad** en el servicio gratuito; un uso intensivo requerirá el
   servicio premium o volver a evaluar el índice local.
 - **Alcance**: solo localidades de 1 000 habitantes o más (o capitales) a 300 km como máximo;
@@ -153,7 +161,8 @@ C4Component
   `HttpClientSettings.withTimeouts(...)` sobre un clon del `RestClient.Builder` autoconfigurado,
   que conserva las métricas.
 - **Errores de GeoNames con HTTP 200**: el adaptador lee el cuerpo con `exchange(...)` en lugar de
-  `retrieve()`, que lanzaría antes de poder leer el `status` de una respuesta 401.
+  `retrieve()`, que lanzaría antes de poder leer el `status` de una respuesta 401. Los códigos 18, 19 y
+  20 se traducen a `ProviderQuotaExhaustedException` (005); el 10 y el 24 siguen siendo `502`.
 - **JSON mal formado**: sin manejarlo explícitamente, Spring lo trataba como error no previsto;
   ahora es `400` y su mensaje, que puede contener la ubicación, no se registra.
 - **`maximumAge: 0` en el navegador**: con un minuto de caché, reintentar o moverse devolvía la

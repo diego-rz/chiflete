@@ -2,6 +2,7 @@ package ar.chiflete.weather.adapter.out.geonames;
 
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.Set;
 
 import org.springframework.web.client.RestClient;
 
@@ -9,6 +10,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import ar.chiflete.weather.adapter.out.ProviderCalls;
 import ar.chiflete.weather.application.port.out.NearbyPlaceFinder;
+import ar.chiflete.weather.application.port.out.ProviderQuotaExhaustedException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.UserLocation;
 
@@ -22,7 +24,8 @@ import ar.chiflete.weather.domain.UserLocation;
  *
  * <p>GeoNames informa sus errores con un objeto {@code status} y no siempre con un estado HTTP de
  * error (cupo agotado: 200; usuario inválido: 401), así que el objeto se comprueba en toda
- * respuesta. Sin localidad en el radio responde una lista vacía (o, por si acaso, el código 15).
+ * respuesta. Sin localidad en el radio responde una lista vacía (o, por si acaso, el código 15). Los
+ * códigos 18, 19 y 20 informan cupo agotado (005); cualquier otro es un fallo del proveedor.
  */
 public class GeoNamesNearbyPlaceFinder implements NearbyPlaceFinder {
 
@@ -31,6 +34,9 @@ public class GeoNamesNearbyPlaceFinder implements NearbyPlaceFinder {
 
     /** "no result found" en la documentación de excepciones de GeoNames. */
     static final int NO_RESULT = 15;
+
+    /** Códigos de cupo agotado: diario, por hora y semanal (research R2). Siempre pausa de 15 minutos. */
+    static final Set<Integer> QUOTA_EXHAUSTED = Set.of(18, 19, 20);
 
     private final RestClient client;
     private final String username;
@@ -41,8 +47,13 @@ public class GeoNamesNearbyPlaceFinder implements NearbyPlaceFinder {
     }
 
     @Override
+    public boolean isConfigured() {
+        return username != null && !username.isBlank();
+    }
+
+    @Override
     public OptionalLong nearest(UserLocation location) {
-        if (username == null || username.isBlank()) {
+        if (!isConfigured()) {
             // Credencial no configurada (research R4): se responde como un fallo del proveedor.
             throw new ProviderUnavailableException();
         }
@@ -56,6 +67,9 @@ public class GeoNamesNearbyPlaceFinder implements NearbyPlaceFinder {
         if (body != null && body.status() != null) {
             if (body.status().value() == NO_RESULT) {
                 return OptionalLong.empty();
+            }
+            if (QUOTA_EXHAUSTED.contains(body.status().value())) {
+                throw new ProviderQuotaExhaustedException(false);
             }
             throw new ProviderUnavailableException(body.status().value());
         }

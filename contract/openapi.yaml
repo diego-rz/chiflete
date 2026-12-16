@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chiflete API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Contrato entre el frontend (servidor Next.js) y el backend de Chiflete.
     Fuente de verdad del contrato front-back (Principio I de la constitución).
@@ -9,6 +9,17 @@ info:
     Unidades: todas las magnitudes se expresan en el sistema de medida indicado por
     `measurementSystem`. En esta versión el único valor es `METRIC`. La unidad de cada campo
     figura en su descripción y en la extensión `x-unit`.
+
+    Reglas comunes a todas las operaciones (005):
+    - Orden de los rechazos, si concurren varios motivos: 404, 405, 415, 406, 413, 400 y 503
+      SERVICE_BUSY.
+    - Una ruta que no figura aquí responde 404 y un método no admitido, 405, ambos con el esquema
+      `Error` y el código INVALID_REQUEST. Un formato de respuesta no ofrecido responde 406 sin
+      cuerpo. OPTIONS se responde con la cabecera `Allow`.
+    - Los parámetros de consulta con una codificación porcentual no válida, o que no es UTF-8,
+      responden 400.
+    - Solo nearest-city acepta contenido; en las demás se ignora sin leerlo.
+    - Todas las respuestas llevan `Cache-Control: no-store`.
 servers:
   - url: http://localhost:8080
     description: Backend local (solo accesible desde la red interna de docker-compose)
@@ -36,6 +47,7 @@ paths:
         - name: offset
           in: query
           required: false
+          description: Posición de inicio. Entero decimal de 0 a 99; si se omite, vale 0.
           schema:
             type: integer
             format: int32
@@ -73,6 +85,8 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '502':
           $ref: '#/components/responses/ProviderUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
         '504':
           $ref: '#/components/responses/ProviderTimeout'
   /api/v1/nearest-city:
@@ -89,6 +103,9 @@ paths:
         cliente la envía con precisión reducida a 2 decimales (~1 km) y el servidor la vuelve a
         redondear antes de consultar al proveedor de localidades. Nunca se registra, se mide ni se
         guarda.
+
+        El contenido se declara como `application/json` (con o sin juego de caracteres) y ocupa
+        1024 bytes como máximo. Las coordenadas admiten cualquier forma de número válida en JSON.
       requestBody:
         required: true
         content:
@@ -117,8 +134,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example: { code: NO_CITY_FOUND }
+        '413':
+          description: El contenido supera los 1024 bytes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { code: INVALID_REQUEST }
+        '415':
+          description: El contenido no se declara como `application/json`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { code: INVALID_REQUEST }
         '502':
           $ref: '#/components/responses/ProviderUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
         '504':
           $ref: '#/components/responses/ProviderTimeout'
   /api/v1/current-weather:
@@ -129,11 +162,17 @@ paths:
       description: |
         Se consulta con las coordenadas de una ciudad devuelta por la búsqueda. La respuesta no
         repite la ciudad: el cliente ya la conoce por el resultado elegido.
+
+        Los datos pueden haberse obtenido del proveedor hasta 5 minutos antes. `observedAt` es
+        siempre la hora de la observación y `stale` se calcula en cada petición.
       parameters:
         - name: latitude
           in: query
           required: true
-          description: Latitud en grados decimales (WGS84). METRIC → °.
+          description: |
+            Latitud en grados decimales (WGS84). METRIC → °.
+            Número decimal: signo opcional, dígitos y, si la hay, parte decimal con punto; sin
+            exponente ni espacios.
           schema:
             type: number
             format: double
@@ -143,7 +182,10 @@ paths:
         - name: longitude
           in: query
           required: true
-          description: Longitud en grados decimales (WGS84). METRIC → °.
+          description: |
+            Longitud en grados decimales (WGS84). METRIC → °.
+            Número decimal: signo opcional, dígitos y, si la hay, parte decimal con punto; sin
+            exponente ni espacios.
           schema:
             type: number
             format: double
@@ -182,6 +224,8 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '502':
           $ref: '#/components/responses/ProviderUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
         '504':
           $ref: '#/components/responses/ProviderTimeout'
   /api/v1/daily-forecast:
@@ -198,11 +242,17 @@ paths:
         consulta ("Hoy"). Amanecer y atardecer van en hora local de la ciudad, no en UTC ni en la
         del cliente. Los datos que el proveedor no informa se omiten. Si el proveedor no devuelve
         ningún día, responde 502 PROVIDER_UNAVAILABLE.
+
+        Los datos pueden haberse obtenido del proveedor hasta 5 minutos antes, pero `days[0]` es
+        siempre la fecha local actual de la ciudad.
       parameters:
         - name: latitude
           in: query
           required: true
-          description: Latitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          description: |
+            Latitud de la ciudad en grados decimales (WGS84). METRIC → °.
+            Número decimal: signo opcional, dígitos y, si la hay, parte decimal con punto; sin
+            exponente ni espacios.
           schema:
             type: number
             format: double
@@ -212,7 +262,10 @@ paths:
         - name: longitude
           in: query
           required: true
-          description: Longitud de la ciudad en grados decimales (WGS84). METRIC → °.
+          description: |
+            Longitud de la ciudad en grados decimales (WGS84). METRIC → °.
+            Número decimal: signo opcional, dígitos y, si la hay, parte decimal con punto; sin
+            exponente ni espacios.
           schema:
             type: number
             format: double
@@ -242,6 +295,8 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '502':
           $ref: '#/components/responses/ProviderUnavailable'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
         '504':
           $ref: '#/components/responses/ProviderTimeout'
 components:
@@ -260,6 +315,15 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
           example: { code: PROVIDER_UNAVAILABLE }
+    ServiceBusy:
+      description: |
+        El servicio está saturado: se alcanzó el consumo máximo previsto de un proveedor o este
+        informó que su cupo está agotado. La petición es válida y puede repetirse más tarde.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { code: SERVICE_BUSY }
     ProviderTimeout:
       description: El proveedor de datos no respondió a tiempo.
       content:
@@ -503,4 +567,4 @@ components:
       properties:
         code:
           type: string
-          enum: [INVALID_REQUEST, PROVIDER_UNAVAILABLE, PROVIDER_TIMEOUT, NO_CITY_FOUND]
+          enum: [INVALID_REQUEST, PROVIDER_UNAVAILABLE, PROVIDER_TIMEOUT, NO_CITY_FOUND, SERVICE_BUSY]

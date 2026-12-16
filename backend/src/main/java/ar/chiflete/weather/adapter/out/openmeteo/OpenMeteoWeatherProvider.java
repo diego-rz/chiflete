@@ -36,7 +36,7 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
         ForecastResponse response = ProviderCalls.call(() -> client.get()
                 .uri(FORECAST_URI, latitude, longitude)
                 .retrieve()
-                .body(ForecastResponse.class));
+                .body(ForecastResponse.class), OpenMeteoQuota::translate);
         if (response == null || response.current() == null) {
             return NO_DATA;
         }

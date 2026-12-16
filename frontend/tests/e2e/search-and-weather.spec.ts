@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 import { expectMobileFriendly } from "./mobile";
 
 test("buscar una ciudad, ver su clima, actualizarlo y cambiar de ciudad", async ({ page, context }) => {

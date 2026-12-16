@@ -1,21 +1,16 @@
-import type { operations } from "@/lib/api-types";
+import { readOperationMethods, rejection } from "@/lib/api-responses";
 import { callBackend } from "@/lib/backend-client";
-
-type DailyForecastQuery = operations["getDailyForecast"]["parameters"]["query"];
+import { coordinates } from "@/lib/forwarded-coordinates";
+import { BAD_QUERY, GUARD_HEADER } from "@/lib/request-guard";
 
 /**
  * GET /api/daily-forecast?latitude&longitude → backend GET /api/v1/daily-forecast (004).
- * Las coordenadas son las de la ciudad mostrada, nunca la ubicación del usuario (FR-032).
+ * Las coordenadas son las de la ciudad mostrada, nunca la ubicación del usuario (FR-032), y se reenvían
+ * como texto, sin convertirlas (005, FR-023).
  */
 export async function GET(request: Request): Promise<Response> {
-  const params = new URL(request.url).searchParams;
-  const query: DailyForecastQuery = {
-    latitude: Number(params.get("latitude")),
-    longitude: Number(params.get("longitude")),
-  };
-  const search = new URLSearchParams({
-    latitude: String(query.latitude),
-    longitude: String(query.longitude),
-  });
-  return callBackend("DAILY_FORECAST", `/api/v1/daily-forecast?${search.toString()}`);
+  if (request.headers.get(GUARD_HEADER) === BAD_QUERY) return rejection(400);
+  return callBackend("DAILY_FORECAST", `/api/v1/daily-forecast?${coordinates(request)}`, undefined, request.signal);
 }
+
+export const { POST, PUT, PATCH, DELETE, OPTIONS } = readOperationMethods();

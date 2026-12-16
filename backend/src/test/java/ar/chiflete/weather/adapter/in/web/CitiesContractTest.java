@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.stream.LongStream;
 
@@ -27,6 +28,8 @@ import ar.chiflete.weather.application.port.in.SearchCities;
 import ar.chiflete.weather.application.port.out.CityCatalog;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
+import ar.chiflete.weather.application.service.Gates;
+import ar.chiflete.weather.application.service.Gates.RecordingMetrics;
 import ar.chiflete.weather.application.service.SearchCitiesService;
 import ar.chiflete.weather.domain.City;
 
@@ -44,7 +47,7 @@ class CitiesContractTest {
     static class Wiring {
         @Bean
         SearchCities searchCities(CityCatalog catalog) {
-            return new SearchCitiesService(catalog);
+            return new SearchCitiesService(catalog, Gates.unlimited(Clock.systemUTC()), new RecordingMetrics());
         }
     }
 

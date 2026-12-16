@@ -48,3 +48,20 @@ valor diario, sino que pone `null` en esa posición. Con `forecast_days=16`, los
 `models=ecmwf_ifs025` (que no calcula el UV) `uv_index_max` llega con todos los valores `null`.
 Por eso `daily-partial.json` usa `null` dentro de los arrays; la ausencia completa de
 `uv_index_max` se conserva para cubrir también un array que no llega.
+
+Añadidas el 2026-12-13 para la funcionalidad 005 (research R2). **Derivadas**: no se obtuvieron
+llamando al proveedor ni provocando el límite. Tienen el mismo formato que `error-400.json` y en
+`reason` llevan solo el comienzo del texto que cita research R2, sin la frase que, según el proveedor,
+lo continúa. El comienzo de `error-429-hourly.json` sigue el mismo patrón que los de `minutely` y `daily`; es una
+inferencia (R2 lo abrevia como "Hourly…"). La cabecera `X-RateLimit-Window` también sale de R2. Las cabeceras no forman
+parte del cuerpo: cada prueba las añade a la respuesta simulada, junto con el estado HTTP 429.
+
+| Archivo | Cabecera `X-RateLimit-Window` | Qué representa |
+|---------|-------------------------------|----------------|
+| `error-429-minutely.json` | `60` | Cupo por minuto agotado (pausa de 60 s) |
+| `error-429-hourly.json` | `3600` | Cupo por hora agotado (pausa de 15 min) |
+| `error-429-daily.json` | `86400` | Cupo por día agotado (pausa de 15 min) |
+| `error-429-concurrent.json` | ausente | "Demasiadas peticiones simultáneas": no es cupo agotado y se tratará como fallo del proveedor |
+
+Según R2, la implementación leerá primero la cabecera y, si falta, el comienzo del campo `reason`; el
+texto completo no se usará.

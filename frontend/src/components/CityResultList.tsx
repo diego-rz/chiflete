@@ -1,5 +1,6 @@
 import { LoadMoreButton } from "@/components/LoadMoreButton";
 import { t } from "@/i18n/t";
+import type { FailureKind } from "@/lib/api-error";
 import type { components } from "@/lib/api-types";
 
 type City = components["schemas"]["City"];
@@ -12,6 +13,8 @@ interface Props {
   onLoadMore?: () => void;
   loadingMore?: boolean;
   loadMoreFailed?: boolean;
+  /** Si la última carga falló por saturación (005, FR-014). */
+  loadMoreFailureKind?: FailureKind;
 }
 
 /** "Provincia · País", sin separadores sobrantes si falta alguno (Edge Cases). */
@@ -27,6 +30,7 @@ export function CityResultList({
   onLoadMore,
   loadingMore = false,
   loadMoreFailed = false,
+  loadMoreFailureKind,
 }: Props) {
   return (
     <div className="rounded-md border border-border bg-surface">
@@ -48,7 +52,7 @@ export function CityResultList({
         })}
       </ul>
       {hasMore && onLoadMore !== undefined && (
-        <LoadMoreButton onClick={onLoadMore} loading={loadingMore} failed={loadMoreFailed} />
+        <LoadMoreButton onClick={onLoadMore} loading={loadingMore} failed={loadMoreFailed} failureKind={loadMoreFailureKind} />
       )}
     </div>
   );

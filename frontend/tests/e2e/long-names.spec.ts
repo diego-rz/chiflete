@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./policy";
 import { expectMobileFriendly } from "./mobile";
 
 test("los nombres largos de ciudad, provincia y país se ajustan a 320 px", async ({ page }) => {

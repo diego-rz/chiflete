@@ -5,6 +5,7 @@ import { CityResultList } from "@/components/CityResultList";
 import { ErrorMessage } from "@/components/ErrorMessage";
 import { EmptyIcon, LoadingIcon, SearchIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
+import { failureKind, type FailureKind, fetchJson } from "@/lib/api-error";
 import type { components } from "@/lib/api-types";
 import { useLatestRequest } from "@/lib/use-latest-request";
 
@@ -13,6 +14,9 @@ type CitySearchPage = components["schemas"]["CitySearchPage"];
 
 /** Mínimo de caracteres, sin contar los espacios de los extremos (FR-002). */
 const MIN_QUERY_LENGTH = 3;
+
+/** Tiempo sin cambios en el texto antes de buscar (005, FR-012). "Ver más resultados" no espera. */
+const SEARCH_DELAY_MS = 300;
 
 type SearchState =
   | { status: "idle" }
@@ -23,9 +27,9 @@ type SearchState =
       items: City[];
       hasMore: boolean;
       /** Estado de la carga de la siguiente tanda (FR-009, FR-009a). */
-      more: "idle" | "loading" | "failed";
+      more: "idle" | "loading" | "failed" | "busy";
     }
-  | { status: "error" };
+  | { status: "error"; kind: FailureKind };
 
 interface Props {
   onSelect: (city: City) => void;
@@ -35,15 +39,14 @@ interface Props {
 
 async function fetchPage(query: string, offset: number, signal: AbortSignal): Promise<CitySearchPage> {
   const params = new URLSearchParams({ query, offset: String(offset) });
-  const response = await fetch(`/api/cities?${params.toString()}`, { signal });
-  if (!response.ok) throw new Error(String(response.status));
-  return (await response.json()) as CitySearchPage;
+  return fetchJson<CitySearchPage>(`/api/cities?${params.toString()}`, { signal });
 }
 
 /**
- * Cuadro de búsqueda. Busca desde el tercer carácter en cada cambio, sin Enter (FR-003, FR-004), y
- * la lista corresponde siempre al texto actual (Edge Cases, "Respuestas fuera de orden"). Cambiar
- * el texto vuelve a la primera tanda de 5.
+ * Cuadro de búsqueda. Busca desde el tercer carácter, sin Enter (FR-003), cuando pasan 300 ms sin
+ * cambios en el texto (005, FR-012, excepción a FR-004). Desde cada cambio la lista anterior deja de
+ * mostrarse y aparece la carga, también durante la espera; la lista corresponde siempre al texto
+ * actual (Edge Cases, "Respuestas fuera de orden"). Cambiar el texto vuelve a la primera tanda de 5.
  */
 export function CitySearch({ onSelect, onTextChange }: Props) {
   const inputId = useId();
@@ -64,7 +67,8 @@ export function CitySearch({ onSelect, onTextChange }: Props) {
     run(
       (signal) => fetchPage(query, 0, signal),
       (page) => setState({ status: "loaded", query, items: page.items, hasMore: page.hasMore, more: "idle" }),
-      () => setState({ status: "error" }),
+      (error) => setState({ status: "error", kind: failureKind(error) }),
+      SEARCH_DELAY_MS,
     );
   }
 
@@ -75,8 +79,8 @@ export function CitySearch({ onSelect, onTextChange }: Props) {
     run(
       (signal) => fetchPage(current.query, current.items.length, signal),
       (page) => setState({ ...current, items: [...current.items, ...page.items], hasMore: page.hasMore, more: "idle" }),
-      // Si falla, se conservan los resultados ya mostrados (FR-009a).
-      () => setState({ ...current, more: "failed" }),
+      // Si falla, se conservan los resultados ya mostrados (FR-009a), con el aviso que corresponda.
+      (error) => setState({ ...current, more: failureKind(error) === "busy" ? "busy" : "failed" }),
     );
   }
 
@@ -119,8 +123,9 @@ export function CitySearch({ onSelect, onTextChange }: Props) {
             {t("search.noResults")}
           </p>
         )}
-        {/* Fallo del proveedor: "Error interno" sin resultados (FR-021); la siguiente búsqueda reintenta. */}
-        {state.status === "error" && <ErrorMessage className="px-1 py-2" />}
+        {/* Fallo del proveedor: "Error interno" (o el aviso de servicio saturado, 005) sin resultados
+            (FR-021); la siguiente búsqueda reintenta. */}
+        {state.status === "error" && <ErrorMessage kind={state.kind} className="px-1 py-2" />}
         {state.status === "loaded" && state.items.length > 0 && (
           <CityResultList
             items={state.items}
@@ -128,7 +133,8 @@ export function CitySearch({ onSelect, onTextChange }: Props) {
             hasMore={state.hasMore}
             onLoadMore={loadMore}
             loadingMore={state.more === "loading"}
-            loadMoreFailed={state.more === "failed"}
+            loadMoreFailed={state.more === "failed" || state.more === "busy"}
+            loadMoreFailureKind={state.more === "busy" ? "busy" : "failure"}
           />
         )}
       </div>

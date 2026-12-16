@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./policy";
 
 /** Recorrido con teclado y foco visible (003, FR-024, criterio 4 de US3). */
 

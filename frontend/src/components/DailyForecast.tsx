@@ -1,7 +1,9 @@
 import { useId } from "react";
+import { ErrorMessage } from "@/components/ErrorMessage";
 import { ForecastDayRow } from "@/components/ForecastDayRow";
 import { ErrorIcon, LoadingIcon, RefreshIcon } from "@/components/icons";
 import { t } from "@/i18n/t";
+import type { FailureKind } from "@/lib/api-error";
 import type { components } from "@/lib/api-types";
 
 type Forecast = components["schemas"]["DailyForecast"];
@@ -10,7 +12,7 @@ type Forecast = components["schemas"]["DailyForecast"];
 export type DailyForecastView =
   | { status: "loading" }
   | { status: "loaded"; forecast: Forecast; generation: number }
-  | { status: "error" };
+  | { status: "error"; kind?: FailureKind };
 
 interface Props {
   state: DailyForecastView;
@@ -22,7 +24,8 @@ interface Props {
  * "Próximos días" (004, FR-009): una tarjeta debajo de la escena, sobre el fondo del tema (research
  * R6), con una fila por día en orden cronológico. Mientras carga no muestra ningún dato anterior
  * (FR-017, FR-018a). Si falla, muestra su propio mensaje y "Reintentar" sin afectar al clima
- * actual (US3, FR-020, FR-021): nunca "Error interno", que es el mensaje del clima (FR-022a).
+ * actual (US3, FR-020, FR-021): nunca "Error interno", que es el mensaje del clima (FR-022a). Con el
+ * servicio saturado, el aviso de 005 ocupa su lugar (FR-014).
  */
 export function DailyForecast({ state, onRetry }: Props) {
   const headingId = useId();
@@ -39,10 +42,14 @@ export function DailyForecast({ state, onRetry }: Props) {
       )}
       {state.status === "error" && (
         <div className="flex flex-col gap-3 px-4 pb-4">
-          <p role="alert" className="flex items-center gap-2 text-sm font-semibold text-error">
-            <ErrorIcon />
-            {t("forecast.error")}
-          </p>
+          {state.kind === "busy" ? (
+            <ErrorMessage kind="busy" />
+          ) : (
+            <p role="alert" className="flex items-center gap-2 text-sm font-semibold text-error">
+              <ErrorIcon />
+              {t("forecast.error")}
+            </p>
+          )}
           {/* El mismo estilo que "Actualizar" de la ficha (003). */}
           <button
             type="button"

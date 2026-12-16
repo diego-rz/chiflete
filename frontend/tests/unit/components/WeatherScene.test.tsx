@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WeatherScene } from "@/components/WeatherScene";
 import { t } from "@/i18n/t";
@@ -164,3 +166,97 @@ describe("WeatherScene (US1)", () => {
   });
 });
 
+
+describe("WeatherScene con el servicio saturado (005, FR-014, FR-018)", () => {
+  it("con kind busy la ficha avisa de la saturación, sigue siendo neutral y se anuncia como alerta", () => {
+    const { container } = render(
+      <WeatherScene view={{ status: "error", kind: "busy", city: cordoba }} onRefresh={noop} />,
+    );
+
+    expect(scene(container).dataset.condition).toBe("none");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe("El servicio está saturado. Inténtalo de nuevo más tarde.");
+    expect(screen.queryByText(t("error.internal"))).toBeNull();
+    expect(screen.getByRole("button", { name: t("weather.refresh") })).toBeTruthy();
+  });
+
+  it("con kind failure muestra Error interno", () => {
+    render(<WeatherScene view={{ status: "error", kind: "failure", city: cordoba }} onRefresh={noop} />);
+
+    expect(screen.getByRole("alert").textContent).toBe(t("error.internal"));
+  });
+});
+
+
+describe("escena neutral sin estilo en línea (005, US4, FR-031, FR-039)", () => {
+  // El HTML que escribe el servidor no puede llevar `style`: la política de recursos no lo admite
+  // (`style-src` sin relajación). Los estilos que React aplica desde JavaScript no están sujetos a ella.
+  const neutralViews = [
+    ["antes de elegir ciudad", { status: "idle" }],
+    ["cargando", { status: "loading", city: cordoba }],
+    ["con error", { status: "error", city: cordoba }],
+    ["sin condición", { status: "loaded", city: cordoba, weather }],
+  ] as const;
+
+  it.each(neutralViews)("%s: la escena neutral no escribe style, usa su clase", (_name, view) => {
+    const { container } = render(<WeatherScene view={view} onRefresh={noop} />);
+    const element = scene(container);
+
+    expect(element.hasAttribute("style")).toBe(false);
+    expect(element.classList.contains("scene-neutral")).toBe(true);
+  });
+
+  it("neutral o no, la escena conserva las clases completas del degradado y de la tinta", () => {
+    for (const view of [
+      { status: "idle" },
+      { status: "loaded", city: cordoba, weather: { ...weather, condition: "RAIN" } },
+    ] as const) {
+      const { container, unmount } = render(<WeatherScene view={view} onRefresh={noop} />);
+      const classes = scene(container).className.split(/\s+/);
+
+      expect(classes).toEqual(expect.arrayContaining(["bg-linear-to-b", "from-(--sky-from)", "to-(--sky-to)", "text-(--ink)"]));
+      unmount();
+    }
+  });
+
+  it("el HTML del servidor de la escena inicial no contiene ningún atributo style", () => {
+    const html = renderToString(<WeatherScene view={{ status: "idle" }} onRefresh={noop} />);
+
+    expect(html).toContain("scene-neutral");
+    expect(html).not.toMatch(/\sstyle=/);
+  });
+
+  it("las escenas con condición siguen fijando su paleta por variables, sin la clase neutral", () => {
+    const { container } = render(
+      <WeatherScene view={{ status: "loaded", city: cordoba, weather: { ...weather, condition: "RAIN", isDay: true } }} onRefresh={noop} />,
+    );
+    const element = scene(container);
+
+    expect(element.classList.contains("scene-neutral")).toBe(false);
+    expect(element.style.getPropertyValue("--sky-from")).toBe(palettes.RAIN.day.skyFrom);
+  });
+
+  it("al pasar de una condición a la neutral se retira la paleta anterior", () => {
+    const { container, rerender } = render(
+      <WeatherScene view={{ status: "loaded", city: cordoba, weather: { ...weather, condition: "RAIN" } }} onRefresh={noop} />,
+    );
+    expect(scene(container).style.getPropertyValue("--sky-from")).not.toBe("");
+
+    rerender(<WeatherScene view={{ status: "loading", city: cordoba }} onRefresh={noop} />);
+
+    expect(scene(container).style.getPropertyValue("--sky-from")).toBe("");
+    expect(scene(container).classList.contains("scene-neutral")).toBe(true);
+  });
+
+  it("globals.css da a la clase los mismos valores de antes: el fondo del tema en cielo y suelo", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const rule = /\.scene-neutral\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const declarations = Object.fromEntries([...rule.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2]!.trim()]));
+
+    expect(declarations).toEqual({
+      "--sky-from": "var(--background)",
+      "--sky-to": "var(--background)",
+      "--ground": "var(--background)",
+    });
+  });
+});

@@ -1,5 +1,11 @@
 # Entorno local: http://localhost:3000. Solo se publica el frontend; el backend queda en la red
 # interna y el navegador llega a él a través de Next.js (research R12).
+#
+# Límites y privilegios (005, US7, FR-050 a FR-052, research R15): cada servicio tiene memoria, procesador y
+# procesos acotados, sin capacidades, sin poder ganar privilegios y con el sistema de archivos en solo lectura
+# salvo /tmp. Los valores son literales a propósito: no dependen del .env ni de variables. Cualquier otro
+# despliegue debe aplicar límites equivalentes, ajustados a su carga, con los mismos privilegios mínimos y la
+# misma comprobación de salud.
 services:
   backend:
     build:
@@ -11,13 +17,33 @@ services:
       # Credencial de GeoNames (002, ADR 0002): se lee del .env de la raíz, ignorado por git.
       GEONAMES_URL: ${GEONAMES_URL:-https://secure.geonames.org}
       GEONAMES_USERNAME: ${GEONAMES_USERNAME:-}
-    # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp.
+      # Topes de uso de los proveedores (005, ADR 0005): el 80 % de su cupo. GeoNames se mide en créditos
+      # (3 por identificación). Un valor que no sea un entero positivo impide arrancar el backend.
+      OPEN_METEO_LIMIT_PER_MINUTE: ${OPEN_METEO_LIMIT_PER_MINUTE:-480}
+      OPEN_METEO_LIMIT_PER_HOUR: ${OPEN_METEO_LIMIT_PER_HOUR:-4000}
+      OPEN_METEO_LIMIT_PER_DAY: ${OPEN_METEO_LIMIT_PER_DAY:-8000}
+      GEONAMES_LIMIT_PER_HOUR: ${GEONAMES_LIMIT_PER_HOUR:-800}
+      GEONAMES_LIMIT_PER_DAY: ${GEONAMES_LIMIT_PER_DAY:-8000}
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    # Tomcat escribe sus temporales en /tmp; no hace falta ningún otro directorio escribible. El tmpfs ocupa
+    # memoria del contenedor, así que tiene un tamaño propio y acotado.
+    tmpfs:
+      - /tmp:size=64m
+    # La imagen JRE no trae curl ni wget: la petición se hace con bash y /dev/tcp. La salud se sirve en el
+    # acceso de operación, el 8081, que no se publica (005, FR-040, FR-043).
     healthcheck:
       test:
         - CMD
         - bash
         - -c
-        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'
+        - 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf "GET /actuator/health HTTP/1.0\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'
       interval: 5s
       timeout: 3s
       retries: 20
@@ -29,6 +55,31 @@ services:
       dockerfile: frontend/Dockerfile
     environment:
       BACKEND_URL: http://backend:8080
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    # Mismo tamaño acotado que en el backend (el tmpfs ocupa memoria).
+    tmpfs:
+      - /tmp:size=64m
+    # La imagen solo trae node: la comprobación pide un camino de /api/ con codificación no válida y exige 404.
+    # Con la versión fijada de Next.js ese 404 solo lo responde la guarda de peticiones (ADR 0006, research R6),
+    # así que el contenedor queda `healthy` únicamente si el servidor atiende y la guarda actúa. Si Node dejara de
+    # emitir el canal que la alimenta, pasaría a `unhealthy`. Se consulta el propio contenedor, no el backend.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/%ZZ', { signal: AbortSignal.timeout(2000) }).then((r) => process.exit(r.status === 404 ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
     ports:
       - "3000:3000"
     depends_on:

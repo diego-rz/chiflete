@@ -9,7 +9,11 @@
   inversa con GeoNames para la funcionalidad 002; excepción a "una sola llamada al proveedor"),
   [ADR 0003](./0003-presentacion-de-la-condicion.md) (condición meteorológica y presentación
   visual para la funcionalidad 003) y [ADR 0004](./0004-pronostico-diario.md) (pronóstico diario
-  de 7 días con endpoint propio para la funcionalidad 004)
+  de 7 días con endpoint propio para la funcionalidad 004),
+  [ADR 0005](./0005-uso-acotado-de-proveedores.md) (topes de uso de los proveedores, respuestas
+  guardadas y acceso de operación; cambia la decisión 5 para la funcionalidad 005) y
+  [ADR 0006](./0006-guarda-de-peticiones-del-frontend.md) (guarda de peticiones y política de
+  recursos del frontend, también de 005)
 
 ## Contexto
 
@@ -39,11 +43,20 @@ Forecast API (`current`) para el clima. No requiere clave para uso no comercial.
      `WeatherProvider`).
    - `adapter.in.web`: controlador que implementa las interfaces generadas.
    - `adapter.out.openmeteo`: clientes de Open-Meteo.
-5. **Sin persistencia ni caché**. Cada petición del backend hace una sola llamada al proveedor:
-   el clima se pide con las coordenadas de la ciudad elegida.
+5. **Sin persistencia; caché de respuestas en memoria desde 005**. Nada se escribe en disco. La decisión
+   original ("sin caché": cada petición del backend hace una sola llamada al proveedor, con las
+   coordenadas de la ciudad elegida) cambia con la funcionalidad 005 ([ADR 0005](./0005-uso-acotado-de-proveedores.md),
+   FR-013 y FR-060 a FR-075): el clima actual y el pronóstico se guardan en memoria del backend, por
+   ciudad, 5 minutos como máximo y hasta 1 000 por tipo. Nunca se guardan el texto buscado, la ubicación del
+   usuario ni los fallos, y se pierden al reiniciar. Sin una respuesta guardada vigente, cada petición sigue
+   haciendo una sola llamada al proveedor.
 6. **Observabilidad con lo que trae Spring Boot**: logs ECS por petición y métricas de Actuator
-   por endpoint. Ni el texto de búsqueda ni IPs aparecen en logs o métricas.
-7. **Entorno local con docker-compose**: solo se publica el puerto 3000 del frontend.
+   por endpoint. Ni el texto de búsqueda ni IPs aparecen en logs o métricas. Desde 005, la salud y las
+   métricas se sirven en un puerto propio (8081), que no se publica ([ADR 0005](./0005-uso-acotado-de-proveedores.md)).
+7. **Entorno local con docker-compose**: solo se publica el puerto 3000 del frontend. Desde 005, cada
+   servicio tiene límites de recursos, sin capacidades, sin poder ganar privilegios y con el sistema de
+   archivos en solo lectura, y una comprobación de salud que en el frontend exige que la guarda de peticiones
+   actúe ([ADR 0006](./0006-guarda-de-peticiones-del-frontend.md)).
 
 ## Diagramas C4
 
@@ -137,7 +150,7 @@ C4Component
   fluida de SLF4J. Las métricas son las de Actuator (`http.server.requests` por endpoint y
   estado; `http.client.requests` con la plantilla de URI como etiqueta `uri`).
 - **Healthcheck**: la imagen `eclipse-temurin:25-jre` no trae `curl` ni `wget`; se usa `bash`
-  con `/dev/tcp`.
+  con `/dev/tcp`, contra el 8081 (el acceso de operación) desde 005.
 - **Pruebas sin red**: el validador de contrato es `openapi-request-validator-mockmvc` (nuevo
   nombre de `swagger-request-validator-mockmvc`); las pruebas de observabilidad simulan el
   proveedor con el `HttpServer` del JDK; las E2E usan un backend simulado cuyas respuestas `tsc`

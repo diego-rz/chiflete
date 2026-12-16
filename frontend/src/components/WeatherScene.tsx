@@ -4,16 +4,18 @@ import { ConditionIcon } from "@/components/ConditionIcon";
 import { CurrentWeatherCard } from "@/components/CurrentWeatherCard";
 import { illustrations, Neutral } from "@/components/illustrations";
 import { t } from "@/i18n/t";
+import type { FailureKind } from "@/lib/api-error";
 import type { components } from "@/lib/api-types";
 import { type ConditionVariant, sceneVariables, variantOf, type WeatherView } from "@/lib/weather-presentation";
 
 type City = components["schemas"]["City"];
 type CurrentWeather = components["schemas"]["CurrentWeather"];
 
-/** El mismo estado que la página (001/002), sin cambios de forma. */
+/** El mismo estado que la página (001/002); con error, además, de qué clase (005, FR-014). */
 export type SceneView =
   | { status: "idle" }
-  | { status: "loading" | "error"; city: City; distance?: number }
+  | { status: "loading"; city: City; distance?: number }
+  | { status: "error"; kind?: FailureKind; city: City; distance?: number }
   | { status: "loaded"; city: City; distance?: number; weather: CurrentWeather };
 
 interface Props {
@@ -38,8 +40,14 @@ export function WeatherScene({ view, onRefresh }: Props) {
     "data-condition": variant.kind === "neutral" ? "none" : variant.condition,
     "data-daylight": variant.kind === "neutral" ? "none" : variant.daylight,
     "data-stale": String(stale),
+    // La escena neutral no escribe `style` (005, US4): su clase da los mismos valores desde `globals.css`.
     style: sceneVariables(variant, stale),
-    className: "bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)",
+    // Clases completas y separadas: Tailwind las detecta en el código fuente como texto, y `text-(--ink)${...}`
+    // pegado a una interpolación no se reconoce y la tinta de la escena se perdería.
+    className:
+      variant.kind === "neutral"
+        ? "scene-neutral bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)"
+        : "bg-linear-to-b from-(--sky-from) to-(--sky-to) text-(--ink)",
   };
   const sky = (
     <div key={variant.kind === "neutral" ? "neutral" : `${variant.condition}-${variant.daylight}`} className="motion-safe:animate-fade-in">
@@ -56,6 +64,7 @@ export function WeatherScene({ view, onRefresh }: Props) {
         city={view.city}
         status={view.status}
         weather={view.status === "loaded" ? view.weather : undefined}
+        errorKind={view.status === "error" ? view.kind : undefined}
         distance={view.distance}
         onRefresh={onRefresh}
         lead={view.status === "loaded" ? <ConditionHeading variant={variant} /> : undefined}

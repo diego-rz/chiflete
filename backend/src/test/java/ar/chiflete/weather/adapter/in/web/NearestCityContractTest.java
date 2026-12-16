@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -21,6 +23,9 @@ import ar.chiflete.weather.application.port.in.FindNearestCity;
 import ar.chiflete.weather.application.port.in.GetCurrentWeather;
 import ar.chiflete.weather.application.port.in.GetDailyForecast;
 import ar.chiflete.weather.application.port.in.SearchCities;
+import ar.chiflete.weather.application.port.out.BusyReason;
+import ar.chiflete.weather.application.port.out.Provider;
+import ar.chiflete.weather.application.port.out.ProviderBusyException;
 import ar.chiflete.weather.application.port.out.ProviderTimeoutException;
 import ar.chiflete.weather.application.port.out.ProviderUnavailableException;
 import ar.chiflete.weather.domain.City;
@@ -100,12 +105,25 @@ class NearestCityContractTest {
 
     @Test
     void providerDownReturns502() throws Exception {
-        given(findNearestCity.find(anyDouble(), anyDouble())).willThrow(new ProviderUnavailableException(18));
+        // El código 10 (credencial inválida) es un fallo del proveedor; el cupo agotado (18, 19, 20) es 503.
+        given(findNearestCity.find(anyDouble(), anyDouble())).willThrow(new ProviderUnavailableException(10));
 
         postLocation("{\"latitude\":-31.42,\"longitude\":-64.18}")
                 .andExpect(status().isBadGateway())
                 .andExpect(openApi().isValid(CitiesContractTest.CONTRACT))
                 .andExpect(content().json("{\"code\":\"PROVIDER_UNAVAILABLE\"}", true));
+    }
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @CsvSource({"GEONAMES, LIMIT_REACHED", "GEONAMES, QUOTA_EXHAUSTED", "OPEN_METEO, LIMIT_REACHED",
+            "OPEN_METEO, QUOTA_EXHAUSTED"})
+    void saturatedProviderReturns503ServiceBusy(Provider provider, BusyReason reason) throws Exception {
+        given(findNearestCity.find(anyDouble(), anyDouble())).willThrow(new ProviderBusyException(provider, reason));
+
+        postLocation("{\"latitude\":-31.42,\"longitude\":-64.18}")
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(openApi().isValid(CitiesContractTest.CONTRACT))
+                .andExpect(content().json("{\"code\":\"SERVICE_BUSY\"}", true));
     }
 
     @Test
